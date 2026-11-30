@@ -11,6 +11,6 @@ class EnterDateStep(
 ) : Step {
 
     override fun getNextStep(chatId: Long): StepCode? {
-        return errorService.resolveNextStep(chatId = chatId, onSuccessStep = StepCode.ASK_COMMENT)
+        return errorService.resolveNextStep(chatId = chatId, onSuccessStep = StepCode.TRANSACTION_BUILDER)
     }
 }

@@ -30,6 +30,7 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     ADD_EXPENSE(StepType.SEND_MESSAGE, false),
     SELECT_CATEGORY(StepType.SEND_MESSAGE, true), // с кнопками для выбора категории
     ENTER_AMOUNT(StepType.SEND_MESSAGE, true), // ожидаем ввода суммы
+    TRANSACTION_BUILDER(StepType.SEND_MESSAGE, true),
     ASK_DATE(StepType.SEND_MESSAGE, true),
     ENTER_DATE(StepType.SEND_MESSAGE, true),
     ASK_COMMENT(StepType.SEND_MESSAGE, true),

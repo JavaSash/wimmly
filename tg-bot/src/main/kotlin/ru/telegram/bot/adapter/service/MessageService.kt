@@ -109,7 +109,7 @@ class MessageService(
             inlineKeyboardButtonsInner = mutableListOf()
             entry.value.forEach { markup: MarkupDataDto ->
                 val button = InlineKeyboardButton(markup.text)
-                button.callbackData = markup.text
+                button.callbackData = markup.callbackData
                 inlineKeyboardButtonsInner.add(button)
             }
             inlineKeyboardButtons.add(inlineKeyboardButtonsInner.toMutableList())

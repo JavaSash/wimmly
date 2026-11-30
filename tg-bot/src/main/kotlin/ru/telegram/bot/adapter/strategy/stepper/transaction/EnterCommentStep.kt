@@ -14,6 +14,6 @@ class EnterCommentStep(
     companion object : KLogging()
 
     override fun getNextStep(chatId: Long): StepCode? {
-        return errorService.resolveNextStep(chatId = chatId, onSuccessStep = StepCode.CREATE_TRANSACTION)
+        return errorService.resolveNextStep(chatId = chatId, onSuccessStep = StepCode.TRANSACTION_BUILDER)
     }
 }

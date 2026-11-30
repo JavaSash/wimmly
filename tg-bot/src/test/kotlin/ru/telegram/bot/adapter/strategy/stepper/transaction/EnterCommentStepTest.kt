@@ -21,7 +21,7 @@ class EnterCommentStepTest {
     private lateinit var enterCommentStep: EnterCommentStep
 
     private val chatId = CHAT_ID
-    private val expectedStep = StepCode.CREATE_TRANSACTION
+    private val expectedStep = StepCode.TRANSACTION_BUILDER
 
     @BeforeEach
     fun setup() {
@@ -29,7 +29,7 @@ class EnterCommentStepTest {
     }
 
     @Test
-    fun `getNextStep should delegate to errorService with CREATE_TRANSACTION as success step`() {
+    fun `getNextStep should delegate to errorService with TRANSACTION_BUILDER as success step`() {
         whenever(errorService.resolveNextStep(chatId, expectedStep)).thenReturn(expectedStep)
 
         val result = enterCommentStep.getNextStep(chatId)

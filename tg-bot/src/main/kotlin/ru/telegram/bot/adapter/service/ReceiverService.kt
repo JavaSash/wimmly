@@ -7,8 +7,10 @@ import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import org.telegram.telegrambots.meta.api.objects.Update
 import org.telegram.telegrambots.meta.api.objects.message.Message
 import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
+import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 
 /**
@@ -62,6 +64,11 @@ class ReceiverService(
      */
     private fun callbackExecute(callback: CallbackQuery) {
         val chatId = callback.from.id
+        val data = callback.data
+        if (data != null && data.startsWith(TransactionBuilderAction.CALLBACK_PREFIX)) {
+            executeTransactionBuilderAction(chatId, data)
+            return
+        }
         val stepCode = chatContextRepository.getUser(chatId)!!.stepCode!! // current step
         applicationEventPublisher.publishEvent(
             TgReceivedCallbackEvent(
@@ -70,5 +77,14 @@ class ReceiverService(
                 callback = callback
             )
         )
+    }
+
+    private fun executeTransactionBuilderAction(chatId: Long, data: String) {
+        val payload = data.removePrefix(TransactionBuilderAction.CALLBACK_PREFIX)
+        val action = TransactionBuilderAction.entries.firstOrNull { it.name == payload.substringBefore(':') } ?: return
+        val token = payload.substringAfter(':', missingDelimiterValue = "")
+        if (token.isEmpty() || !chatContextRepository.consumeTransactionPreview(chatId, token)) return
+
+        applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, action.nextStep))
     }
 }

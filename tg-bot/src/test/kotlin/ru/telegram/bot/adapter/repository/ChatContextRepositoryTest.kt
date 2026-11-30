@@ -90,6 +90,31 @@ class ChatContextRepositoryTest : DbBasicTest() {
     }
 
     @Test
+    fun `only the current transaction preview can be consumed once`() {
+        chatCtxRepo.createUser(CHAT_ID)
+        chatCtxRepo.updateUserStep(CHAT_ID, StepCode.TRANSACTION_BUILDER)
+        val oldToken = "first-preview"
+        val currentToken = "current-preview"
+        chatCtxRepo.updateText(CHAT_ID, oldToken)
+        chatCtxRepo.updateText(CHAT_ID, currentToken)
+
+        val oldAccepted = chatCtxRepo.consumeTransactionPreview(CHAT_ID, oldToken)
+        val currentAccepted = chatCtxRepo.consumeTransactionPreview(CHAT_ID, currentToken)
+        val repeatAccepted = chatCtxRepo.consumeTransactionPreview(CHAT_ID, currentToken)
+
+        chatCtxRepo.updateText(CHAT_ID, currentToken)
+        chatCtxRepo.updateUserStep(CHAT_ID, StepCode.ENTER_AMOUNT)
+        val outsideBuilderAccepted = chatCtxRepo.consumeTransactionPreview(CHAT_ID, currentToken)
+
+        assertAll(
+            { assertFalse(oldAccepted) },
+            { assertTrue(currentAccepted) },
+            { assertFalse(repeatAccepted) },
+            { assertFalse(outsideBuilderAccepted) }
+        )
+    }
+
+    @Test
     fun `should update error message and step`() {
         val errMsg = BotErrors.INVALID_AMOUNT.msg
         chatCtxRepo.createUser(CHAT_ID)

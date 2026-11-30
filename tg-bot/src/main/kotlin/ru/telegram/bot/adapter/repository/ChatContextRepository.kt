@@ -55,6 +55,14 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
     }
 
+    fun consumeTransactionPreview(chatId: Long, token: String): Boolean =
+        dslContext.update(CHAT_CONTEXT)
+            .setNull(CHAT_CONTEXT.TEXT)
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .and(CHAT_CONTEXT.STEP_CODE.eq(StepCode.TRANSACTION_BUILDER.name))
+            .and(CHAT_CONTEXT.TEXT.eq(token))
+            .execute() == 1
+
     fun updateErrorMsgAndErrorStep(chatId: Long, errorMsg: String, errorStep: StepCode) {
         dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.ERROR_MSG, errorMsg)
