@@ -11,6 +11,7 @@ object Constants {
         const val INCOME_RU = "Доход"
         const val EXPENSE = "EXPENSE"
         const val EXPENSE_RU = "Расход"
+        const val UNKNOWN_CATEGORY = "Неизвестная категория"
         const val COMMENT_MAX_LENGTH = 50
         val MAX_AMOUNT = "99999999999999999.99".toBigDecimal() // DECIMAL(19, 2)
         const val MAX_TRX_ID = Int.MAX_VALUE

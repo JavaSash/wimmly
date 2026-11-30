@@ -3,14 +3,17 @@ package ru.telegram.bot.adapter.strategy.message.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertAll
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.NullAndEmptySource
 import org.junit.jupiter.params.provider.ValueSource
-import org.mockito.kotlin.mock
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
 import ru.telegram.bot.adapter.config.FreemarkerConfig
-import ru.telegram.bot.adapter.dto.budget.CategoryDto
 import ru.telegram.bot.adapter.formTransactionRs
 import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.strategy.data.transaction.SelectCategoryRepository
@@ -19,10 +22,18 @@ import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
 import java.math.BigDecimal
 import java.time.Instant
 
+@ExtendWith(MockitoExtension::class)
 class CreateTransactionMessageTest {
-    private val categories = mock<SelectCategoryRepository>()
+    @Mock
+    private lateinit var categories: SelectCategoryRepository
+
     private val writer = MessageWriter(FreemarkerConfig().freeMarkerConfigurer().apply { afterPropertiesSet() })
-    private val message = CreateTransactionMessage(writer, categories)
+    private lateinit var message: CreateTransactionMessage
+
+    @BeforeEach
+    fun setup() {
+        message = CreateTransactionMessage(writer, categories)
+    }
 
     @Test
     fun `render should show saved expense data and escape the comment`() {
@@ -32,7 +43,7 @@ class CreateTransactionMessageTest {
             createdAt = Instant.parse("2026-11-25T12:00:00Z"),
             comment = "Покупки <магазин> & доставка",
         )
-        whenever(categories.getCategories(EXPENSE)).thenReturn(listOf(CategoryDto("FOOD", "Еда", EXPENSE)))
+        whenever(categories.getCategoryNames(EXPENSE)).thenReturn(mapOf(transaction.category to "Еда"))
 
         assertEquals(
             """
@@ -54,12 +65,27 @@ class CreateTransactionMessageTest {
     @ValueSource(strings = ["   "])
     fun `render should omit missing or blank comments for income`(comment: String?) {
         val transaction = formTransactionRs(type = INCOME, category = "SALARY").copy(comment = comment)
-        whenever(categories.getCategories(INCOME)).thenReturn(listOf(CategoryDto("SALARY", "Зарплата", INCOME)))
+        whenever(categories.getCategoryNames(INCOME)).thenReturn(mapOf(transaction.category to "Зарплата"))
 
         val result = message.render(transaction)
 
-        assertTrue("Тип: Доход" in result)
-        assertTrue("Категория: Зарплата" in result)
-        assertFalse("Комментарий:" in result)
+        assertAll(
+            { assertTrue("Тип: Доход" in result) },
+            { assertTrue("Категория: Зарплата" in result) },
+            { assertFalse("Комментарий:" in result) }
+        )
+    }
+
+    @Test
+    fun `render displays a localized fallback for an unknown category`() {
+        val transaction = formTransactionRs(type = EXPENSE, category = "LEGACY")
+        whenever(categories.getCategoryNames(EXPENSE)).thenReturn(emptyMap())
+
+        val result = message.render(transaction)
+
+        assertAll(
+            { assertTrue("Категория: Неизвестная категория" in result) },
+            { assertFalse(transaction.category in result) }
+        )
     }
 }

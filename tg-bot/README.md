@@ -49,7 +49,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 1. Добавьте значение в [BotCommand](src/main/kotlin/ru/telegram/bot/adapter/dto/enums/BotCommand.kt). Поле `command` содержит имя без `/`, поле `desc` — описание. Добавьте соответствующий начальный `StepCode`.
 2. Создайте `@Component` с суффиксом `Command` и наследуйте `AbstractCommand`, передав ему значение `BotCommand`. `TelegramConsumer` зарегистрирует бин при запуске. Пример простой команды — [HelpCommand](src/main/kotlin/ru/telegram/bot/adapter/strategy/command/common/HelpCommand.kt).
 3. Если команде нужны аргументы или начальные данные, переопределите `doPrepare(user, chat, arguments)`. Базовый `prepare` проверяет регистрацию пользователя перед вызовом этого хука, а `execute` затем публикует начальный шаг. Например, [AddIncomeCommand](src/main/kotlin/ru/telegram/bot/adapter/strategy/command/transaction/AddIncomeCommand.kt) очищает предыдущий черновик, задаёт тип транзакции и сохраняет `flow_context`.
-4. Соберите начальный шаг по инструкции ниже. Для публичной команды добавьте запись в [commands.ftl](src/main/resources/message/template/commands.ftl), при необходимости обновите [help.ftl](src/main/resources/message/template/help.ftl) и список команд в меню Telegram, если он ведётся через BotFather.
+4. Соберите начальный шаг по инструкции ниже. Для публичной команды задайте русское описание в `BotCommand`, добавьте запись в [commands.ftl](src/main/resources/message/template/commands.ftl) и при необходимости обновите [help.ftl](src/main/resources/message/template/help.ftl). При запуске `TelegramConsumer` обновляет стандартное меню Telegram по описаниям команд с `showInMenu = true`.
 
 ### Как добавить шаг
 
@@ -62,15 +62,15 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 ### Как обработать текст, кнопки и ошибки
 
 - Для текста и reply-клавиатуры реализуйте `MessageChooser` в классе `<ИмяШага>Chooser` с `@Component`. Прочитайте нужные поля из объекта Telegram `Message`, проверьте ввод и запишите результат в состояние сценария. Для reply-клавиатуры задайте кнопки через `replyButtons()`; например, текст кнопки приходит как текст сообщения.
-- Для inline-клавиатуры переопределите `inlineButtons()` в стратегии сообщения. `MessageService` группирует кнопки по `rowPos` и использует `MarkupDataDto.text` одновременно как подпись и `callbackData`. Реализуйте `CallbackChooser`, проверьте `callbackQuery.data` относительно допустимых вариантов текущего шага и сохраните выбор. Пример — связка [SelectCategoryMessage](src/main/kotlin/ru/telegram/bot/adapter/strategy/message/transaction/SelectCategoryMessage.kt) и [SelectCategoryChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/SelectCategoryChooser.kt).
+- Для inline-клавиатуры переопределите `inlineButtons()` в стратегии сообщения. `MessageService` группирует кнопки по `rowPos`, показывает `MarkupDataDto.text` и передаёт `MarkupDataDto.callbackData`, которое по умолчанию равно подписи. Для категории укажите русское описание в `text` и английский код в `callbackData`. Например, кнопка «Еда» передаёт `FOOD`, и [SelectCategoryChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/SelectCategoryChooser.kt) проверяет и сохраняет этот код.
 - `ExecuteStatus.FINAL` у callback означает, что слушатель может вызвать `getNextStep`. Для `NOTHING` слушатель сейчас выбрасывает исключение. Если ошибочный callback должен показать сообщение и повторить вопрос, запишите ошибку через `ErrorService.logError`, верните `FINAL` и разрешите переход через `ErrorService.resolveNextStep`.
 - Для ошибок ввода используйте подходящий подкласс `ValidationException`. Обработчик сохраняет ошибку и код текущего шага через `ErrorService.logError`, как в [EnterAmountChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/EnterAmountChooser.kt). [EnterAmountStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/EnterAmountStep.kt) вызывает `resolveNextStep(chatId, onSuccessStep)`. При ошибке бот отправляет сообщение шага `ERROR`, а `ErrorStep` очищает данные ошибки и возвращает пользователя к исходному шагу.
 
 ### Пример автоматического шага CreateTransactionStep
 
-1. Пользователь попадает в `CREATE_TRANSACTION` после отказа от комментария в `AskCommentStep` или успешного ввода в `EnterCommentStep`. Категория, сумма и остальные данные к этому моменту находятся в черновике транзакции.
-2. Для `CREATE_TRANSACTION` заданы `SEND_MESSAGE` и `botPause = false`, поэтому сначала отправляется сообщение об успехе из [create_transaction.ftl](src/main/resources/message/template/create_transaction.ftl), затем вызывается [CreateTransactionStep.getNextStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/CreateTransactionStep.kt).
-3. `CreateTransactionStep` читает черновик, вызывает `TransactionService.addTransaction` (через `TransactionClient` в `budget`) и возвращает `BALANCE`. После показа баланса `BalanceStep` переводит диалог в `FINAL` для очистки временных данных.
+1. Кнопка «готово» на актуальном превью черновика переводит диалог в `CREATE_TRANSACTION`.
+2. Для `CREATE_TRANSACTION` заданы `NO_MESSAGE` и `botPause = false`. [CreateTransactionStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/CreateTransactionStep.kt) сначала сохраняет черновик через `TransactionService.addTransaction`, затем отправляет подтверждение из [create_transaction.ftl](src/main/resources/message/template/create_transaction.ftl).
+3. `CreateTransactionStep` возвращает `BALANCE`. После показа баланса `BalanceStep` переводит диалог в `FINAL` для очистки временных данных.
 4. При добавлении автоматического действия, для которого нужен подтверждённый результат, используйте внутренний шаг `NO_MESSAGE` для вызова сервиса и переходите к отдельному сообщению об успехе после успешной операции. Продумайте сценарий ошибки и повторное выполнение, особенно для операций записи. В текущем `CreateTransactionStep` черновик читается через `!!`, а ошибка вызова бэкенда не переводится в `ERROR`.
 
 ### Как добавить данные диалога
@@ -95,9 +95,9 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 1. Добавление транзакции через `/add_income` или `/add_expense`<br>
    -> выбор категории<br>
    -> ввод суммы<br>
-   -> ввод даты (опционально)<br>
-   -> ввод комментария (опционально)<br>
-   -> сохранение транзакции и показ баланса<br>
+   -> просмотр черновика и кнопок «ввести дату», «ввести комментарий», «готово»<br>
+   -> добавление или изменение даты и комментария в любом порядке (опционально)<br>
+   -> «готово», сохранение транзакции и показ баланса<br>
 
 2. Поиск транзакции<br>
    -> выбор типа транзакции<br>
@@ -107,10 +107,10 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 3. Удаление транзакции<br>
    -> /delete_transaction<br>
    -> Введите номер транзакции<br>
-   -> ввод pretty id транзакции<br>
+   -> ввод номера транзакции из списка<br>
    -> вывод информации о транзакции<br>
    -> удалить транзакцию? <br>
-   -> кнопки Yes\No<br>
+   -> кнопки «Да» и «Нет»<br>
 4. 
 
 #### Отчёты

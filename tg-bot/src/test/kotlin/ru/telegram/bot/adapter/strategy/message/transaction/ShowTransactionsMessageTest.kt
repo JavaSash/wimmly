@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.strategy.message.transaction
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
@@ -10,6 +11,7 @@ import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
 import ru.telegram.bot.adapter.TestConstants.Tx.FORMATTED_MSG
+import ru.telegram.bot.adapter.config.FreemarkerConfig
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.formShowTransactionsDto
 import ru.telegram.bot.adapter.formTransactionItem
@@ -27,6 +29,19 @@ class ShowTransactionsMessageTest {
     @BeforeEach
     fun setup() {
         showTransactionsMessage = ShowTransactionsMessage(messageWriter)
+    }
+
+    @Test
+    fun `message renders a Russian category and displays the original comment as text`() {
+        val writer = MessageWriter(FreemarkerConfig().freeMarkerConfigurer().apply { afterPropertiesSet() })
+        val item = formTransactionItem().copy(category = "Еда", comment = "Lunch <menu> & tea")
+
+        val result = ShowTransactionsMessage(writer).message(formShowTransactionsDto(listOf(item)))
+
+        assertAll(
+            { assertTrue("Еда: ${item.amount}" in result) },
+            { assertTrue("Lunch &lt;menu&gt; &amp; tea" in result) }
+        )
     }
 
     @Test

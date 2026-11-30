@@ -7,6 +7,7 @@ import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.strategy.dto.SelectCategoryDto
 import ru.telegram.bot.adapter.strategy.message.common.AbstractSendMessage
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
+import ru.telegram.bot.adapter.utils.Constants.Transaction.UNKNOWN_CATEGORY
 
 @Component
 class SelectCategoryMessage(messageWriter: MessageWriter) : AbstractSendMessage<SelectCategoryDto>(messageWriter) {
@@ -33,7 +34,8 @@ class SelectCategoryMessage(messageWriter: MessageWriter) : AbstractSendMessage<
         return categories.mapIndexed { index, category ->
             MarkupDataDto(
                 rowPos = index / 3,
-                text = category.code
+                text = category.description.ifBlank { UNKNOWN_CATEGORY },
+                callbackData = category.code
             ).also { logger.info { "$$$ Created MarkupDataDto: text=${it.text}" } }
         }
     }

@@ -13,6 +13,6 @@ class ContactMessage(messageWriter: MessageWriter): AbstractSendMessage<ContactD
         chatId: Long,
         data: ContactDto?
     ): List<ReplyMarkupDto> {
-        return listOf(ReplyMarkupDto(text = "Send contact info", requestContact = true))
+        return listOf(ReplyMarkupDto(text = "Отправить контакт", requestContact = true))
     }
 }

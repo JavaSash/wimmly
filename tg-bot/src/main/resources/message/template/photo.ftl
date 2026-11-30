@@ -1,2 +1,2 @@
-chat id ${data.chatId}
-url ${data.url}
+Номер чата: ${data.chatId}
+Ссылка: ${data.url}

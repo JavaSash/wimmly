@@ -68,7 +68,8 @@ class SelectCategoryMessageTest {
 
         assertAll(
             { assertEquals(listOf(0, 0, 0, 1), result.map { it.rowPos }) },
-            { assertEquals(categories.map { it.code }, result.map { it.text }) }
+            { assertEquals(categories.map { it.description }, result.map { it.text }) },
+            { assertEquals(categories.map { it.code }, result.map { it.callbackData }) }
         )
     }
 
@@ -81,7 +82,8 @@ class SelectCategoryMessageTest {
 
         assertAll(
             { assertEquals(listOf(0, 0, 0, 1, 1, 1, 2, 2), result.map { it.rowPos }) },
-            { assertEquals(categories.map { it.code }, result.map { it.text }) }
+            { assertEquals(categories.map { it.description }, result.map { it.text }) },
+            { assertEquals(categories.map { it.code }, result.map { it.callbackData }) }
         )
     }
 
@@ -111,7 +113,8 @@ class SelectCategoryMessageTest {
         assertAll(
             { assertEquals(1, result.size) },
             { assertEquals(0, result[0].rowPos) },
-            { assertEquals(categories[0].code, result[0].text) }
+            { assertEquals("Зарплата", result[0].text) },
+            { assertEquals("SALARY", result[0].callbackData) }
         )
     }
 }

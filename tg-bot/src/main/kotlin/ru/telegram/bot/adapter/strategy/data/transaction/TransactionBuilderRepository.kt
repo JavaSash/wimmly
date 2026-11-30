@@ -8,6 +8,7 @@ import ru.telegram.bot.adapter.utils.Constants.Transaction.DATE_FORMAT
 import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE_RU
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME_RU
+import ru.telegram.bot.adapter.utils.Constants.Transaction.UNKNOWN_CATEGORY
 import ru.telegram.bot.adapter.utils.formatDate
 import ru.telegram.bot.adapter.utils.formatMoney
 
@@ -20,10 +21,10 @@ class TransactionBuilderRepository(
     override fun getData(chatId: Long): TransactionBuilderDto {
         val draft = checkNotNull(draftRepository.getTransactionDraft(chatId))
         val type = checkNotNull(draft.type)
-        val category = categoryRepository.getCategories(type).firstOrNull { it.code == draft.category }
+        val categoryName = categoryRepository.getCategoryNames(type)[draft.category]
         return TransactionBuilderDto(
             type = if (type == INCOME) INCOME_RU else EXPENSE_RU,
-            category = category?.description ?: checkNotNull(draft.category),
+            category = categoryName ?: UNKNOWN_CATEGORY,
             amount = checkNotNull(draft.amount).formatMoney(groupThousands = true),
             formattedDate = draft.date?.formatDate(DATE_FORMAT),
             comment = draft.comment

@@ -10,6 +10,7 @@ import ru.telegram.bot.adapter.utils.Constants.Transaction.DATE_FORMAT
 import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE_RU
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME_RU
+import ru.telegram.bot.adapter.utils.Constants.Transaction.UNKNOWN_CATEGORY
 import ru.telegram.bot.adapter.utils.formatDate
 import ru.telegram.bot.adapter.utils.formatMoney
 
@@ -20,14 +21,13 @@ class CreateTransactionMessage(
 ) : AbstractSendMessage<TransactionItem>(messageWriter) {
 
     fun render(transaction: TransactionRs): String {
-        val category = categoryRepository.getCategories(transaction.type)
-            .firstOrNull { it.code == transaction.category }
+        val categoryName = categoryRepository.getCategoryNames(transaction.type)[transaction.category]
         return message(
             TransactionItem(
                 displayId = transaction.displayId,
                 // budget stores the transaction date in createdAt.
                 formattedDate = transaction.createdAt.formatDate(DATE_FORMAT),
-                category = category?.description ?: transaction.category,
+                category = categoryName ?: UNKNOWN_CATEGORY,
                 type = if (transaction.type == INCOME) INCOME_RU else EXPENSE_RU,
                 amount = transaction.amount.formatMoney(groupThousands = true),
                 comment = transaction.comment?.takeIf { it.isNotBlank() },

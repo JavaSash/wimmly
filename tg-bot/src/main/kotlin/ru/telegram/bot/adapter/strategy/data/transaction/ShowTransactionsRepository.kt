@@ -12,6 +12,7 @@ import ru.telegram.bot.adapter.strategy.data.common.AbstractRepository
 import ru.telegram.bot.adapter.strategy.dto.ShowTransactionsDto
 import ru.telegram.bot.adapter.strategy.dto.TransactionItem
 import ru.telegram.bot.adapter.utils.Constants.Transaction.DATE_FORMAT
+import ru.telegram.bot.adapter.utils.Constants.Transaction.UNKNOWN_CATEGORY
 import ru.telegram.bot.adapter.utils.formatDate
 import ru.telegram.bot.adapter.utils.formatMoney
 
@@ -25,6 +26,7 @@ class ShowTransactionsRepository(
     private val transactionService: TransactionService,
     private val searchContextRepository: SearchContextRepository,
     private val chatContextRepository: ChatContextRepository,
+    private val categoryRepository: SelectCategoryRepository,
 ) : AbstractRepository<ShowTransactionsDto>() {
     companion object : KLogging()
 
@@ -60,12 +62,15 @@ class ShowTransactionsRepository(
         }
         logger.debug { "$$$ [ShowTransactionsRepository] found transactions from budget: $transactions" }
 
+        val categoryNamesByType = transactions.map { it.type }.distinct()
+            .associateWith(categoryRepository::getCategoryNames)
+
         return ShowTransactionsDto(
             transactions = transactions.map { tx ->
                 TransactionItem(
                     displayId = tx.displayId,
                     formattedDate = tx.createdAt.formatDate(DATE_FORMAT),
-                    category = tx.category,
+                    category = categoryNamesByType.getValue(tx.type)[tx.category] ?: UNKNOWN_CATEGORY,
                     type = tx.type,
                     amount = tx.amount.formatMoney(),
                     comment = tx.comment

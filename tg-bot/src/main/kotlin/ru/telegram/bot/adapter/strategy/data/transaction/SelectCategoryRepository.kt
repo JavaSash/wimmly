@@ -74,4 +74,7 @@ class SelectCategoryRepository(
         runCatching { categoryClient.getCategories(txType) }
             .onFailure { logger.error { "$$$ Can't receive categories for type: $txType. Cause: ${it.message}. Return stub" } }
             .getOrElse { if (txType == INCOME) INCOME_CATEGORIES_STUB else EXPENSE_CATEGORIES_STUB }
+
+    fun getCategoryNames(txType: String): Map<String, String> =
+        getCategories(txType).filter { it.description.isNotBlank() }.associate { it.code to it.description }
 }

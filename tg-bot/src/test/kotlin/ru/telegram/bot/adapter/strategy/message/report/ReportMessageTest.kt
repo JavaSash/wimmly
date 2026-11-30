@@ -26,11 +26,14 @@ import ru.telegram.bot.adapter.formReportDetail
 import ru.telegram.bot.adapter.formReportDto
 import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.service.ReportService
+import ru.telegram.bot.adapter.strategy.data.transaction.SelectCategoryRepository
 import ru.telegram.bot.adapter.strategy.dto.ReportDto.Companion.MONTH
 import ru.telegram.bot.adapter.strategy.dto.ReportDto.Companion.TODAY
 import ru.telegram.bot.adapter.strategy.dto.ReportDto.Companion.WEEK
 import ru.telegram.bot.adapter.strategy.dto.ReportDto.Companion.YEAR
 import ru.telegram.bot.adapter.utils.formatMoney
+import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE
+import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
 
 @ExtendWith(MockitoExtension::class)
 class ReportMessageTest {
@@ -39,6 +42,9 @@ class ReportMessageTest {
 
     @Mock
     lateinit var reportService: ReportService
+
+    @Mock
+    lateinit var categoryRepository: SelectCategoryRepository
 
     private lateinit var reportMessage: ReportMessage
 
@@ -58,8 +64,10 @@ class ReportMessageTest {
     @ValueSource(strings = [TODAY, WEEK, MONTH, YEAR])
     fun `message should render grouped totals and categories for every period`(period: String) {
         val writer = MessageWriter(FreemarkerConfig().freeMarkerConfigurer().apply { afterPropertiesSet() })
-        val income = formReportDetail(mapOf("Зарплата" to "1234.50".toBigDecimal()))
-        val expense = formReportDetail(mapOf("Еда" to "2345.75".toBigDecimal()))
+        val income = formReportDetail(mapOf("Income(code=$SALARY_CATEGORY, description=Зарплата)" to "1234.50".toBigDecimal()))
+        val expense = formReportDetail(mapOf("Expense(code=$FOOD_CATEGORY, description=Еда)" to "2345.75".toBigDecimal()))
+        whenever(categoryRepository.getCategoryNames(INCOME)).thenReturn(mapOf(SALARY_CATEGORY to "Зарплата"))
+        whenever(categoryRepository.getCategoryNames(EXPENSE)).thenReturn(mapOf(FOOD_CATEGORY to "Еда"))
         val dto = formReportDto().copy(
             balance = income.amount - expense.amount,
             income = income,
@@ -67,7 +75,7 @@ class ReportMessageTest {
             periodName = period,
         )
 
-        val result = ReportMessage(writer, ReportService()).message(dto)
+        val result = ReportMessage(writer, ReportService(categoryRepository)).message(dto)
 
         assertAll(
             { assertTrue("Баланс: <b>-1\u00A0111.25 ₽</b>" in result) },

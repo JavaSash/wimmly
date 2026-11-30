@@ -7,9 +7,12 @@ import org.telegram.telegrambots.longpolling.BotSession
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer
 import org.telegram.telegrambots.longpolling.starter.AfterBotRegistration
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot
+import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands
 import org.telegram.telegrambots.meta.api.objects.Update
+import org.telegram.telegrambots.meta.api.objects.commands.BotCommand as TelegramBotCommand
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.config.BotProperty
+import ru.telegram.bot.adapter.dto.enums.BotCommand
 import ru.telegram.bot.adapter.service.ReceiverService
 import ru.telegram.bot.adapter.strategy.command.common.AbstractCommand
 
@@ -56,6 +59,9 @@ class TelegramConsumer(
     @AfterBotRegistration
     fun afterRegistration(botSession: BotSession) {
         logger.info { "$$$ Registered bot running state is: " + botSession.isRunning }
+        val commands = BotCommand.entries.filter { it.showInMenu }.map { TelegramBotCommand(it.command, it.desc) }
+        runCatching { telegramClient.execute(SetMyCommands.builder().commands(commands).build()) }
+            .onFailure { logger.warn(it) { "Could not update the Telegram command menu" } }
     }
 
 }

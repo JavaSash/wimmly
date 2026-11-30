@@ -6,10 +6,10 @@ package ru.telegram.bot.adapter.dto.enums
  * "start" - bot command in tg
  * "Start work" - text description
  */
-enum class BotCommand(val command: String, val desc: String) {
+enum class BotCommand(val command: String, val desc: String, val showInMenu: Boolean = true) {
     // Common
-    START("start", "Start work"),
-    HELP("help", "FAQ, how to"),
+    START("start", "Запустить бота"),
+    HELP("help", "Как пользоваться"),
     INFO("info", "Общая информация"),
     COMMANDS("commands", "Список команд"),
 
@@ -27,8 +27,8 @@ enum class BotCommand(val command: String, val desc: String) {
     DELETE_TRANSACTION("delete_transaction", "Удаление транзакции"),
 
     // not used
-    ACCESS("access", "access check"),
-    CONTACT("contact", "contact check"),
-    PHOTO("photo", "photo test"),
-    PHOTO_BUTTON("photo_button", "photo test with button")
+    ACCESS("access", "Проверить доступ", showInMenu = false),
+    CONTACT("contact", "Отправить контакт", showInMenu = false),
+    PHOTO("photo", "Проверить отправку фото", showInMenu = false),
+    PHOTO_BUTTON("photo_button", "Проверить отправку фото с кнопками", showInMenu = false)
 }

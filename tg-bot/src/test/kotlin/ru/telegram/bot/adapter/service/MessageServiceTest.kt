@@ -1,5 +1,6 @@
 package ru.telegram.bot.adapter.service
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.assertThrows
@@ -8,14 +9,17 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.context.ApplicationEventPublisher
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.dto.MarkupDataDto
 import ru.telegram.bot.adapter.dto.MessageModelDto
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
@@ -43,6 +47,23 @@ class MessageServiceTest {
 
     private val chatId = CHAT_ID
     private val msg = "msg"
+
+    @Test
+    fun `category keyboard sends Russian text with the English callback`() {
+        val step = StepCode.SELECT_CATEGORY
+        val category = MarkupDataDto(text = "Еда", callbackData = "FOOD")
+        whenever(messageContext.getMessage(chatId, step))
+            .thenReturn(MessageModelDto(message = msg, inlineButtons = listOf(category)))
+        val request = argumentCaptor<SendMessage>()
+
+        messageService.sendMessageToBot(chatId, step)
+
+        assertAll(
+            { verify(telegramClient).execute(request.capture()) },
+            { assertEquals(category.text, (request.firstValue.replyMarkup as InlineKeyboardMarkup).keyboard.single().single().text) },
+            { assertEquals(category.callbackData, (request.firstValue.replyMarkup as InlineKeyboardMarkup).keyboard.single().single().callbackData) }
+        )
+    }
 
     @Test
     fun `should send simple message when botPause = false, nextStep != null`() {

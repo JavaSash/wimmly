@@ -30,7 +30,7 @@ data class TxTypeDetail(
     val txTypeAmount: BigDecimal,
     /**
      * Detailed info by categories
-     * Key - category name (enum value)
+     * Key - serialized category from budget, including its code
      * value - sum for category
      */
     val amountByCategory: Map<String, BigDecimal>

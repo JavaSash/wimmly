@@ -1,3 +1,4 @@
+<#ftl output_format="HTML">
 📋 <b>Найденные транзакции</b>
 
 <#if data.data.transactions?has_content>

@@ -9,9 +9,9 @@ class PhotoButtonRepository : AbstractRepository<PhotoButtonDto>() {
 
     override fun getData(chatId: Long): PhotoButtonDto {
         return PhotoButtonDto(
-            chatId,
-            "https://api.dub.co/qr?url=google.com",
-            listOf("test1", "test2")
+            chatId = chatId,
+            url = "https://api.dub.co/qr?url=google.com",
+            buttons = listOf("Кнопка 1", "Кнопка 2")
         )
     }
 }
