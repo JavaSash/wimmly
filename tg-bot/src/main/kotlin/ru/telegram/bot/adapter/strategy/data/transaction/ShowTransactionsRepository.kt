@@ -40,11 +40,13 @@ class ShowTransactionsRepository(
             StepCode.SEARCH_TRANSACTIONS.name -> {
                 transactionService.getTransactionsWithFilters(
                     rq = TransactionSearchRq(
-                        type = searchCtx.type!!,
-                        userId = searchCtx.chatId.toString(),
-                        category = searchCtx.category!!,
-                        limit = 10, // выдаём в МВП 10 последних транзакций
-                        displayId = null
+                        type = searchCtx.type,
+                        userId = chatId.toString(),
+                        category = searchCtx.category,
+                        limit = 10,
+                        displayId = null,
+                        from = searchCtx.dateFrom,
+                        toExclusive = searchCtx.dateTo
                     )
                 )
             }

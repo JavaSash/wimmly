@@ -5,6 +5,7 @@ import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import ru.telegram.bot.adapter.domain.tables.tables.SearchContext.Companion.SEARCH_CONTEXT
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.SearchContext
+import java.time.Instant
 /*
 todo iml with upd all needed fields
  */
@@ -45,9 +46,25 @@ class SearchContextRepository(private val dslContext: DSLContext) {
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
     }
 
+    fun clearCategory(chatId: Long) {
+        dslContext.update(SEARCH_CONTEXT)
+            .setNull(SEARCH_CONTEXT.TYPE)
+            .setNull(SEARCH_CONTEXT.CATEGORY)
+            .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
+    }
+
+    fun updatePeriod(chatId: Long, from: Instant? = null, toExclusive: Instant? = null) {
+        dslContext.update(SEARCH_CONTEXT)
+            .set(SEARCH_CONTEXT.DATE_FROM, from)
+            .set(SEARCH_CONTEXT.DATE_TO, toExclusive)
+            .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
+    }
+
     fun clearDialogState(chatId: Long) {
         dslContext.update(SEARCH_CONTEXT)
             .setNull(SEARCH_CONTEXT.TRX_ID)
+            .setNull(SEARCH_CONTEXT.DATE_FROM)
+            .setNull(SEARCH_CONTEXT.DATE_TO)
             .setNull(SEARCH_CONTEXT.TYPE)
             .setNull(SEARCH_CONTEXT.CATEGORY)
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId))

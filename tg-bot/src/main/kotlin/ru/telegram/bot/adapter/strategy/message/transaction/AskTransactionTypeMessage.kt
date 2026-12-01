@@ -8,6 +8,8 @@ import ru.telegram.bot.adapter.strategy.dto.DataModel
 import ru.telegram.bot.adapter.strategy.message.common.AbstractSendMessage
 import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
+import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME_RU
+import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE_RU
 
 @Component
 class AskTransactionTypeMessage(messageWriter: MessageWriter) : AbstractSendMessage<DataModel>(messageWriter) {
@@ -24,14 +26,16 @@ class AskTransactionTypeMessage(messageWriter: MessageWriter) : AbstractSendMess
         buttons.add(
             MarkupDataDto(
                 rowPos = 0,
-                text = INCOME
+                text = INCOME_RU,
+                callbackData = INCOME
             )
         )
 
         buttons.add(
             MarkupDataDto(
                 rowPos = 0,
-                text = EXPENSE
+                text = EXPENSE_RU,
+                callbackData = EXPENSE
             )
         )
 

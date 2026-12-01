@@ -88,20 +88,25 @@ class TransactionService(
 
     fun findTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> {
         logger.info { "$$$ TransactionService.findTransactionsWithFilters tx for rq: $rq" }
-        val transactions = rq.displayId?.let { displayId ->
+        val matches = rq.displayId?.let { displayId ->
             txRepo.findByUserIdAndDisplayId(userId = rq.userId, displayId = displayId)
-                .map { TransactionRs.fromEntity(it) }
-        }
-            ?: txRepo.findAllByUserIdAndTypeAndCategory(
-                userId = rq.userId,
-                type = rq.type!!,
-                category = rq.category!!,
-                PageRequest.of(0, rq.limit, Sort.by(Sort.Direction.ASC, "displayId"))
-            ).map { TransactionRs.fromEntity(it) }
+        } ?: searchTransactions(rq)
 
-        return transactions.also { logger.info { "$$$ Found transactions: $it" } }
+        return matches.map { TransactionRs.fromEntity(it) }
     }
 
     fun isExist(userId: Long, displayId: Long): Boolean =
         txRepo.isExistByUserIdAndDisplayId(userId = userId.toString(), displayId = displayId)
+
+    private fun searchTransactions(rq: TransactionSearchRq): List<TransactionEntity> {
+        require(rq.limit > 0) { "Search limit must be positive" }
+        return txRepo.findAllByFilters(
+            userId = rq.userId,
+            type = rq.type,
+            category = rq.category,
+            from = rq.from,
+            toExclusive = rq.toExclusive,
+            pageable = PageRequest.of(0, rq.limit, Sort.by("displayId"))
+        )
+    }
 }

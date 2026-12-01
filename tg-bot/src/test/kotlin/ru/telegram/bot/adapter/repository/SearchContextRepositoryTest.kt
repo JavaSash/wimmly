@@ -8,9 +8,25 @@ import ru.telegram.bot.adapter.DbBasicTest
 import ru.telegram.bot.adapter.TestConstants.Tx.SALARY_CATEGORY
 import ru.telegram.bot.adapter.TestConstants.Tx.TRX_ID
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.dto.enums.SearchFilterAction
+import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.event.TgStepMessageEvent
+import ru.telegram.bot.adapter.formCallbackQuery
+import ru.telegram.bot.adapter.formMessage
+import ru.telegram.bot.adapter.service.ErrorService
+import ru.telegram.bot.adapter.strategy.logic.transaction.EnterSearchPeriodChooser
+import ru.telegram.bot.adapter.strategy.logic.transaction.SearchTransactionsChooser
+import ru.telegram.bot.adapter.strategy.stepper.common.ErrorStep
+import ru.telegram.bot.adapter.strategy.stepper.transaction.EnterSearchPeriodStep
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
+import java.time.Instant
 
 class SearchContextRepositoryTest: DbBasicTest() {
+
+    companion object {
+        private val FROM = Instant.parse("2026-11-10T00:00:00Z")
+        private val TO_EXCLUSIVE = Instant.parse("2026-11-13T00:00:00Z")
+    }
 
     @BeforeEach
     fun setUp() {
@@ -96,6 +112,7 @@ class SearchContextRepositoryTest: DbBasicTest() {
         searchCtxRepo.updateTransactionType(CHAT_ID, INCOME)
         searchCtxRepo.updateCategory(CHAT_ID, SALARY_CATEGORY)
         searchCtxRepo.updateTrxId(CHAT_ID, TRX_ID)
+        searchCtxRepo.updatePeriod(chatId = CHAT_ID, from = FROM, toExclusive = TO_EXCLUSIVE)
 
         searchCtxRepo.clearDialogState(CHAT_ID)
 
@@ -104,7 +121,108 @@ class SearchContextRepositoryTest: DbBasicTest() {
         assertAll(
             { assertNull(ctx.type) },
             { assertNull(ctx.category) },
-            { assertNull(ctx.trxId) }
+            { assertNull(ctx.trxId) },
+            { assertNull(ctx.dateFrom) },
+            { assertNull(ctx.dateTo) }
+        )
+    }
+
+    @Test
+    fun `search actions should keep filters independent and find only on request`() {
+        searchCtxRepo.createSearchContext(CHAT_ID)
+        searchCtxRepo.updateTransactionType(CHAT_ID, INCOME)
+        searchCtxRepo.updateCategory(CHAT_ID, SALARY_CATEGORY)
+        searchCtxRepo.updatePeriod(chatId = CHAT_ID, from = FROM, toExclusive = TO_EXCLUSIVE)
+        val events = mutableListOf<TgStepMessageEvent>()
+        val chooser = SearchTransactionsChooser(searchCtxRepo) { events.add(it as TgStepMessageEvent) }
+
+        fun choose(action: SearchFilterAction) = chooser.execute(CHAT_ID, formCallbackQuery(action.callbackData))
+
+        choose(SearchFilterAction.RESET_CATEGORY)
+        val periodOnly = searchCtxRepo.findById(CHAT_ID)!!
+        choose(SearchFilterAction.FIND)
+        choose(SearchFilterAction.CATEGORY)
+        searchCtxRepo.updateTransactionType(CHAT_ID, INCOME)
+        searchCtxRepo.updateCategory(CHAT_ID, SALARY_CATEGORY)
+        choose(SearchFilterAction.RESET_PERIOD)
+        val categoryOnly = searchCtxRepo.findById(CHAT_ID)!!
+        choose(SearchFilterAction.PERIOD)
+
+        assertAll(
+            { assertNull(periodOnly.type) },
+            { assertNull(periodOnly.category) },
+            { assertEquals(FROM, periodOnly.dateFrom) },
+            { assertEquals(TO_EXCLUSIVE, periodOnly.dateTo) },
+            { assertEquals(INCOME, categoryOnly.type) },
+            { assertEquals(SALARY_CATEGORY, categoryOnly.category) },
+            { assertNull(categoryOnly.dateFrom) },
+            { assertNull(categoryOnly.dateTo) },
+            { assertEquals(List(5) { CHAT_ID }, events.map { it.chatId }) },
+            {
+                assertEquals(
+                    listOf(StepCode.SEARCH_TRANSACTIONS, StepCode.SHOW_TRANSACTIONS, StepCode.ASK_TRANSACTION_TYPE,
+                        StepCode.SEARCH_TRANSACTIONS, StepCode.ENTER_SEARCH_PERIOD),
+                    events.map { it.stepCode }
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `period should accept unpadded dates on the Unix epoch boundary`() {
+        searchCtxRepo.createSearchContext(CHAT_ID)
+        val chooser = EnterSearchPeriodChooser(searchCtxRepo, ErrorService(chatCtxRepo))
+
+        chooser.execute(CHAT_ID, formMessage("1.1.1970"))
+        chooser.execute(CHAT_ID, formMessage("01.1.1970"))
+
+        val period = searchCtxRepo.findById(CHAT_ID)!!
+        assertAll(
+            { assertEquals(Instant.EPOCH, period.dateFrom) },
+            { assertEquals(Instant.parse("1970-01-02T00:00:00Z"), period.dateTo) },
+            { assertNull(chatCtxRepo.getUser(CHAT_ID)?.errorMsg) }
+        )
+    }
+
+    @Test
+    fun `period entry should retry invalid dates and accept the same day without changing category`() {
+        searchCtxRepo.createSearchContext(CHAT_ID)
+        searchCtxRepo.updateTransactionType(CHAT_ID, INCOME)
+        searchCtxRepo.updateCategory(CHAT_ID, SALARY_CATEGORY)
+        val errorService = ErrorService(chatCtxRepo)
+        val chooser = EnterSearchPeriodChooser(searchCtxRepo, errorService)
+        val step = EnterSearchPeriodStep(searchCtxRepo, errorService)
+        val errorStep = ErrorStep(errorService)
+
+        chooser.execute(CHAT_ID, formMessage("31.02.2026"))
+        val invalidStart = searchCtxRepo.findById(CHAT_ID)!!
+        assertAll(
+            { assertNull(invalidStart.dateFrom) },
+            { assertEquals("Введите корректную дату в формате ДД.ММ.ГГГГ или Д.М.ГГГГ", chatCtxRepo.getUser(CHAT_ID)?.errorMsg) },
+            { assertEquals(StepCode.ERROR, step.getNextStep(CHAT_ID)) }
+        )
+        assertEquals(StepCode.ENTER_SEARCH_PERIOD, errorStep.getNextStep(CHAT_ID))
+
+        chooser.execute(CHAT_ID, formMessage("10.11.2026"))
+        assertEquals(StepCode.ENTER_SEARCH_PERIOD, step.getNextStep(CHAT_ID))
+        chooser.execute(CHAT_ID, formMessage("09.11.2026"))
+        val invalidEnd = searchCtxRepo.findById(CHAT_ID)!!
+        assertAll(
+            { assertEquals(FROM, invalidEnd.dateFrom) },
+            { assertNull(invalidEnd.dateTo) },
+            { assertEquals("Конечная дата не может быть раньше начальной", chatCtxRepo.getUser(CHAT_ID)?.errorMsg) },
+            { assertEquals(StepCode.ERROR, step.getNextStep(CHAT_ID)) }
+        )
+        assertEquals(StepCode.ENTER_SEARCH_PERIOD, errorStep.getNextStep(CHAT_ID))
+
+        chooser.execute(CHAT_ID, formMessage("10.11.2026"))
+        val complete = searchCtxRepo.findById(CHAT_ID)!!
+        assertAll(
+            { assertEquals(FROM, complete.dateFrom) },
+            { assertEquals(Instant.parse("2026-11-11T00:00:00Z"), complete.dateTo) },
+            { assertEquals(INCOME, complete.type) },
+            { assertEquals(SALARY_CATEGORY, complete.category) },
+            { assertEquals(StepCode.SEARCH_TRANSACTIONS, step.getNextStep(CHAT_ID)) }
         )
     }
 }

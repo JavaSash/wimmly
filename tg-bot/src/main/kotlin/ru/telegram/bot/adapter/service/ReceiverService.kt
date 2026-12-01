@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import org.telegram.telegrambots.meta.api.objects.Update
 import org.telegram.telegrambots.meta.api.objects.message.Message
+import ru.telegram.bot.adapter.dto.enums.SearchFilterAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
@@ -70,6 +71,8 @@ class ReceiverService(
             return
         }
         val stepCode = chatContextRepository.getUser(chatId)!!.stepCode!! // current step
+        if (data?.startsWith(SearchFilterAction.CALLBACK_PREFIX) == true && stepCode != StepCode.SEARCH_TRANSACTIONS.name) return
+
         applicationEventPublisher.publishEvent(
             TgReceivedCallbackEvent(
                 chatId = chatId,

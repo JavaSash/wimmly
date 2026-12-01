@@ -1,5 +1,7 @@
 package ru.telegram.bot.adapter.dto.budget
 
+import java.time.Instant
+
 data class TransactionSearchRq(
     /**
      * For search trx
@@ -14,5 +16,7 @@ data class TransactionSearchRq(
     /**
      * Only for search before delete
      */
-    val displayId: Long?
+    val displayId: Long?,
+    val from: Instant? = null,
+    val toExclusive: Instant? = null
 )

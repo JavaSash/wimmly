@@ -178,6 +178,12 @@ class DateUtilsKtTest {
     }
 
     @Test
+    fun `parseDate - should accept one or two digits for day and month at the epoch`() {
+        assertEquals(Instant.EPOCH, parseDate("1.1.1970"))
+        assertEquals(Instant.EPOCH, parseDate("01.01.1970"))
+    }
+
+    @Test
     fun `parseDate - should throw for invalid format`() {
         val exception = assertThrows<InvalidDateException> {
             parseDate("2024-03-15")

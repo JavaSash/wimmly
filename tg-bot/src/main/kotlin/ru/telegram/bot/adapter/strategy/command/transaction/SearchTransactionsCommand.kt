@@ -12,11 +12,6 @@ import ru.telegram.bot.adapter.repository.TransactionDraftRepository
 import ru.telegram.bot.adapter.service.UserService
 import ru.telegram.bot.adapter.strategy.command.common.AbstractCommand
 
-/**
- * Выбор типа транзакции (доход\расход)
- * выбор категории
- * вывод последних 10 транзакций (MVP)
- */
 @Component
 class SearchTransactionsCommand(
     chatContextRepository: ChatContextRepository,

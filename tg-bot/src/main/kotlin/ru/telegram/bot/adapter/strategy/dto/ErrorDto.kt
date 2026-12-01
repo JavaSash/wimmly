@@ -9,10 +9,10 @@ data class ErrorDto(
 
 enum class BotErrors(val msg: String) {
     // Date errors
-    INVALID_DATE("Дата должна быть в формате ДД.ММ.ГГГГ"),
+    INVALID_DATE("Введите корректную дату в формате ДД.ММ.ГГГГ или Д.М.ГГГГ"),
     FUTURE_DATE("Дата не может быть в будущем"),
-    NOT_UNIX_DATE("Дата должна быть после 1970 года"),
-    END_BEFORE_START_DATE("Начальная дата должна быть раньше конечной"),
+    NOT_UNIX_DATE("Дата должна быть не раньше 01.01.1970"),
+    END_BEFORE_START_DATE("Конечная дата не может быть раньше начальной"),
 
     // Number errors
     INVALID_AMOUNT("❌ Некорректная сумма или выражение. Введите, например, 1500 или (100 + 200) * 3. " +

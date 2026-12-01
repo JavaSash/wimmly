@@ -11,7 +11,7 @@ class SelectCategoryStep(private val chatContextRepository: ChatContextRepositor
     override fun getNextStep(chatId: Long): StepCode? {
         return when (chatContextRepository.getUser(chatId)?.flowContext) {
             StepCode.ADD_INCOME.name, StepCode.ADD_EXPENSE.name -> StepCode.ENTER_AMOUNT // add transaction flow
-            StepCode.SEARCH_TRANSACTIONS.name -> StepCode.SHOW_TRANSACTIONS // search_transactions flow
+            StepCode.SEARCH_TRANSACTIONS.name -> StepCode.SEARCH_TRANSACTIONS
             else -> null // todo error?
         }
     }

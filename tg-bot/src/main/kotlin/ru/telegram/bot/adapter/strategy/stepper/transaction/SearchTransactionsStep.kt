@@ -8,6 +8,6 @@ import ru.telegram.bot.adapter.strategy.stepper.common.Step
 class SearchTransactionsStep : Step {
 
     override fun getNextStep(chatId: Long): StepCode? {
-        return StepCode.ASK_TRANSACTION_TYPE
+        return null // The selected filter determines the next step in SearchTransactionsChooser.
     }
 }

@@ -20,6 +20,7 @@ import ru.wimme.logic.model.transaction.TransactionRq
 import ru.wimme.logic.model.transaction.TransactionSearchRq
 import ru.wimme.logic.model.transaction.TransactionType
 import ru.wimme.logic.money
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.*
 
@@ -750,6 +751,48 @@ class TransactionServiceTest : BasicTest() {
         assertAll(
             { assertEquals(2, result1.size) },
             { assertEquals(3, result2.size) }
+        )
+    }
+
+    @Test
+    fun `search - should apply optional filters before limiting results in display order`() {
+        val user = initUser(USER_ID)
+        val otherUser = initUser(USER_ID_2)
+        val firstDay = LocalDateTime.parse("2026-11-10T00:00:00")
+        val nextPeriod = LocalDateTime.parse("2026-11-13T00:00:00")
+        initTransactionWithCreatedAt(userId = user.tgId, createdAt = firstDay.minusSeconds(1), displayId = 1)
+        initTransactionWithCreatedAt(userId = user.tgId, createdAt = nextPeriod, displayId = 2)
+        initTransactionWithCreatedAt(
+            userId = user.tgId, type = TransactionType.EXPENSE, createdAt = firstDay, displayId = 3
+        )
+        initTransactionWithCreatedAt(
+            userId = user.tgId, createdAt = firstDay, displayId = 4, category = ExpenseCategory.FOOD
+        )
+        initTransactionWithCreatedAt(userId = otherUser.tgId, createdAt = firstDay, displayId = 5)
+        initTransactionWithCreatedAt(
+            userId = user.tgId, createdAt = nextPeriod.minusNanos(1_000), displayId = 7
+        )
+        initTransactionWithCreatedAt(userId = user.tgId, createdAt = firstDay, displayId = 6)
+        for (id in 8L..17L) {
+            initTransactionWithCreatedAt(userId = user.tgId, createdAt = firstDay.plusDays(1), displayId = id)
+        }
+
+        val base = TransactionSearchRq(type = null, userId = user.tgId, category = null, limit = 10, displayId = null)
+        val from = Instant.parse("2026-11-10T00:00:00Z")
+        val toExclusive = Instant.parse("2026-11-13T00:00:00Z")
+        val period = base.copy(from = from, toExclusive = toExclusive)
+        val category = base.copy(type = TransactionType.INCOME, category = ExpenseCategory.EDUCATION.name)
+        val combined = category.copy(from = from, toExclusive = toExclusive)
+
+        fun ids(request: TransactionSearchRq) = txService.findTransactionsWithFilters(request).map { it.displayId }
+
+        assertAll(
+            { assertEquals(listOf(1L, 2, 3, 4, 6, 7, 8, 9, 10, 11), ids(base)) },
+            { assertEquals(listOf(3L, 4, 6, 7, 8, 9, 10, 11, 12, 13), ids(period)) },
+            { assertEquals(listOf(1L, 2, 6, 7, 8, 9, 10, 11, 12, 13), ids(category)) },
+            { assertEquals((6L..15L).toList(), ids(combined)) },
+            { assertEquals(listOf(3L, 4, 6), ids(period.copy(toExclusive = Instant.parse("2026-11-11T00:00:00Z")))) },
+            { assertEquals(listOf(2L), ids(combined.copy(displayId = 2))) }
         )
     }
 

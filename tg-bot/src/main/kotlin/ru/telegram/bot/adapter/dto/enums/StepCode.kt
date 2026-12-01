@@ -36,7 +36,8 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     ASK_COMMENT(StepType.SEND_MESSAGE, true),
     ENTER_COMMENT(StepType.SEND_MESSAGE, true), // ожидаем ввода комментария
     CREATE_TRANSACTION(StepType.NO_MESSAGE, false),
-    SEARCH_TRANSACTIONS(StepType.SEND_MESSAGE, false),
+    SEARCH_TRANSACTIONS(StepType.SEND_MESSAGE, true),
+    ENTER_SEARCH_PERIOD(StepType.SEND_MESSAGE, true),
     ASK_TRANSACTION_TYPE(StepType.SEND_MESSAGE, true),
     SHOW_TRANSACTIONS(StepType.SEND_MESSAGE, false),
     DELETE_TRANSACTION(StepType.SEND_MESSAGE, true), // ожидаем ввода displayId транзакции

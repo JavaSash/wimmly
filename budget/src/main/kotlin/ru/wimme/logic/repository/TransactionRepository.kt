@@ -17,10 +17,22 @@ interface TransactionRepository: JpaRepository<TransactionEntity, UUID> {
 
     fun findAllByUserIdAndCreatedAtBetween(userId: String, from: Instant, to: Instant): List<TransactionEntity>
 
-    fun findAllByUserIdAndTypeAndCategory(
+    @Query(
+        """
+        SELECT t FROM TransactionEntity t
+        WHERE t.userId = :userId
+          AND (:type IS NULL OR t.type = :type)
+          AND (:category IS NULL OR t.category = :category)
+          AND (CAST(:from AS Instant) IS NULL OR t.createdAt >= :from)
+          AND (CAST(:toExclusive AS Instant) IS NULL OR t.createdAt < :toExclusive)
+        """
+    )
+    fun findAllByFilters(
         userId: String,
-        type: TransactionType,
-        category: String,
+        type: TransactionType?,
+        category: String?,
+        from: Instant?,
+        toExclusive: Instant?,
         pageable: Pageable
     ): List<TransactionEntity>
 

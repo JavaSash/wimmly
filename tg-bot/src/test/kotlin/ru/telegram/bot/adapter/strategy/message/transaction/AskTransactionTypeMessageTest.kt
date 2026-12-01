@@ -13,6 +13,8 @@ import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.strategy.dto.AskYesNoDto
 import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
+import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME_RU
+import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE_RU
 
 @ExtendWith(MockitoExtension::class)
 class AskTransactionTypeMessageTest {
@@ -43,9 +45,11 @@ class AskTransactionTypeMessageTest {
         assertAll(
             { assertEquals(2, result.size) },
             { assertEquals(0, result[0].rowPos) },
-            { assertEquals(INCOME, result[0].text) },
+            { assertEquals(INCOME_RU, result[0].text) },
+            { assertEquals(INCOME, result[0].callbackData) },
             { assertEquals(0, result[1].rowPos) },
-            { assertEquals(EXPENSE, result[1].text) }
+            { assertEquals(EXPENSE_RU, result[1].text) },
+            { assertEquals(EXPENSE, result[1].callbackData) }
         )
     }
 
@@ -57,8 +61,10 @@ class AskTransactionTypeMessageTest {
 
         assertAll(
             { assertEquals(2, result.size) },
-            { assertEquals(INCOME, result[0].text) },
-            { assertEquals(EXPENSE, result[1].text) }
+            { assertEquals(INCOME_RU, result[0].text) },
+            { assertEquals(INCOME, result[0].callbackData) },
+            { assertEquals(EXPENSE_RU, result[1].text) },
+            { assertEquals(EXPENSE, result[1].callbackData) }
         )
     }
 }
