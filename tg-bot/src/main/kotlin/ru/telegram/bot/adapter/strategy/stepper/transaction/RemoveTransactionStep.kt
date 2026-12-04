@@ -13,6 +13,6 @@ class RemoveTransactionStep(
 ) : Step {
     override fun getNextStep(chatId: Long): StepCode? {
         transactionService.removeTransaction(chatId, searchContextRepository.findById(chatId)?.trxId!!) // todo error step for trxId null and when data not found?
-        return StepCode.FINAL
+        return StepCode.TRANSACTION_REMOVED
     }
 }

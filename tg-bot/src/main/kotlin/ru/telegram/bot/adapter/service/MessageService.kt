@@ -39,16 +39,20 @@ class MessageService(
 
     fun sendMessageToBot(
         chatId: Long,
-        stepCode: StepCode
-    ) {
-        when (stepCode.type) {
+        stepCode: StepCode,
+        attachMainMenu: Boolean = false
+    ): Int? {
+        val sentMessageId = when (stepCode.type) {
             StepType.SEND_MESSAGE,
-            StepType.INLINE_KEYBOARD_MARKUP,
-            StepType.REPLY_KEYBOARD_MARKUP -> telegramClient.execute(sendMessage(chatId, stepCode))
-            StepType.SEND_PHOTO -> telegramClient.execute(sendPhoto(chatId, stepCode))
-            StepType.NO_MESSAGE -> logger.info { "$$$ Step $stepCode has ${StepType.NO_MESSAGE.name} type, skipping message" }
+            StepType.REPLY_KEYBOARD_MARKUP,
+            StepType.INLINE_KEYBOARD_MARKUP ->
+                telegramClient.execute(sendMessage(chatId, stepCode, attachMainMenu))?.messageId
+            StepType.SEND_PHOTO -> telegramClient.execute(sendPhoto(chatId, stepCode))?.messageId
+            StepType.NO_MESSAGE -> {
+                logger.info { "$$$ Step $stepCode has ${StepType.NO_MESSAGE.name} type, skipping message" }
+                null
+            }
         }
-
         if (!stepCode.botPause) { // если нет паузы, то формируем следующее сообщение
             val nextStep = stepContext.next(chatId, stepCode)
             if (nextStep != null) { // Отправляем событие только если есть следующий шаг
@@ -60,6 +64,7 @@ class MessageService(
                 )
             }
         }
+        return sentMessageId
     }
 
     private fun sendPhoto(chatId: Long, stepCode: StepCode): SendPhoto {
@@ -79,13 +84,14 @@ class MessageService(
     }
 
     // SendMessage - объект телеграм АПИ для отправки сообщения
-    private fun sendMessage(chatId: Long, stepCode: StepCode): SendMessage {
+    private fun sendMessage(chatId: Long, stepCode: StepCode, attachMainMenu: Boolean): SendMessage {
         val message = messageContext.getMessage(chatId, stepCode)
             ?: throw IllegalStateException("message is null")
         // Отправляем в бота сообщение с кнопками
         val markup = message.inlineButtons.getInlineKeyboardMarkup()
             .takeIf { it.keyboard.isNotEmpty() }
             ?: message.replyButtons.takeIf { it.isNotEmpty() }?.getReplyMarkup()
+            ?: (if (attachMainMenu) BotMenu.keyboard(BotMenu.main.keys) else menuMarkup(stepCode))
             ?: ReplyKeyboardRemove(true)
 
         val sendMessage = SendMessage.builder()
@@ -97,6 +103,15 @@ class MessageService(
         sendMessage.enableHtml(true)
 
         return sendMessage
+    }
+
+    private fun menuMarkup(stepCode: StepCode): ReplyKeyboardMarkup? = when (stepCode) {
+        StepCode.REPORTS -> BotMenu.keyboard(BotMenu.reports.keys)
+        StepCode.MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS,
+        StepCode.BALANCE, StepCode.REPORT_TODAY, StepCode.REPORT_WEEK,
+        StepCode.REPORT_MONTH, StepCode.REPORT_YEAR, StepCode.TRANSACTION_REMOVED ->
+            BotMenu.keyboard(BotMenu.main.keys)
+        else -> null
     }
 
     // Формируем модель кнопок

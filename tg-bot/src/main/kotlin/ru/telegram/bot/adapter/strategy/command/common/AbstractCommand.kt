@@ -31,6 +31,7 @@ abstract class AbstractCommand(
     fun classStepCode() = this.currentStepCode("Command")
 
     override fun execute(telegramClient: TelegramClient, user: User, chat: Chat, arguments: Array<out String>) {
+        if (chat.id <= 0) return
         prepare(user, chat, arguments)
         applicationEventPublisher.publishEvent(
             TgStepMessageEvent(chatId = chat.id, stepCode = classStepCode())

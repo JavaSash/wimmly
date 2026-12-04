@@ -40,6 +40,7 @@ class StartCommand(
     override fun execute(telegramClient: TelegramClient, user: User, chat: Chat, arguments: Array<out String>) {
         logger.info { "$$$ StartCommand.execute for user: $user and chat: $chat" }
         val chatId = chat.id
+        if (chatId <= 0) return
 
         if (chatContextRepository.isUserExist(chatId)) {
             // Для существующего пользователя - показываем баланс

@@ -3,10 +3,10 @@ package ru.telegram.bot.adapter.strategy.stepper.transaction
 import mu.KLogging
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardRemove
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.repository.TransactionDraftRepository
+import ru.telegram.bot.adapter.service.BotMenu
 import ru.telegram.bot.adapter.service.TransactionService
 import ru.telegram.bot.adapter.strategy.message.transaction.CreateTransactionMessage
 import ru.telegram.bot.adapter.strategy.stepper.common.Step
@@ -30,10 +30,10 @@ class CreateTransactionStep(
                     .chatId(chatId)
                     .text(createTransactionMessage.render(transaction))
                     .parseMode("HTML")
-                    .replyMarkup(ReplyKeyboardRemove(true))
+                    .replyMarkup(BotMenu.keyboard(BotMenu.main.keys))
                     .build()
             )
         }.onFailure { logger.warn(it) { "Could not send transaction confirmation for chat $chatId" } }
-        return StepCode.BALANCE
+        return StepCode.FINAL
     }
 }

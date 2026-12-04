@@ -9,6 +9,7 @@ package ru.telegram.bot.adapter.dto.enums
 enum class BotCommand(val command: String, val desc: String, val showInMenu: Boolean = true) {
     // Common
     START("start", "Запустить бота"),
+    MENU("menu", "Открыть меню"),
     HELP("help", "Как пользоваться"),
     INFO("info", "Общая информация"),
     COMMANDS("commands", "Список команд"),

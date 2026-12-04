@@ -6,8 +6,9 @@ import org.springframework.stereotype.Service
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import org.telegram.telegrambots.meta.api.objects.Update
 import org.telegram.telegrambots.meta.api.objects.message.Message
-import ru.telegram.bot.adapter.dto.enums.SearchFilterAction
+import ru.telegram.bot.adapter.dto.enums.BotCommand
 import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
@@ -33,12 +34,12 @@ class ReceiverService(
      * Main input method, defines update type
      * @param update - callbackQuery for button or message
      */
-    fun execute(update: Update) {
+    fun execute(update: Update, runCommand: (BotCommand, Message) -> Unit = { _, _ -> }) {
         logger.info { "$$$ ReceiverService.execute with update: $update" }
         if (update.hasCallbackQuery()) { // button action
             callbackExecute(update.callbackQuery)
         } else if (update.hasMessage()) { // user msg
-            messageExecute(update.message)
+            messageExecute(update.message, runCommand)
         } else {
             throw IllegalStateException("Not yet supported")
         }
@@ -47,14 +48,32 @@ class ReceiverService(
     /**
      * Define current step from chat ctx and publish event about chat info, current step and msg
      */
-    private fun messageExecute(message: Message) {
+    private fun messageExecute(message: Message, runCommand: (BotCommand, Message) -> Unit) {
         logger.info { "$$$ ReceiverService.messageExecute with msg: $message" }
         val chatId = message.chatId
-        val stepCode = chatContextRepository.getUser(chatId)!!.stepCode!! // current step
+        if (chatId <= 0) return
+        val context = chatContextRepository.getUser(chatId) ?: return
+        val stepCode = context.stepCode?.let(StepCode::valueOf)
+        when (stepCode) {
+            null, StepCode.FINAL, StepCode.MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS -> {
+                val text = message.text
+                if (text == BotMenu.REPORTS) {
+                    applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, StepCode.REPORTS))
+                } else {
+                    BotMenu.main[text]?.let { runCommand(it, message) }
+                }
+                return
+            }
+            StepCode.REPORTS -> {
+                BotMenu.reports[message.text]?.let { runCommand(it, message) }
+                return
+            }
+            else -> if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP || stepCode.type == StepType.NO_MESSAGE) return
+        }
         applicationEventPublisher.publishEvent(
             TgReceivedMessageEvent(
                 chatId = chatId,
-                stepCode = StepCode.valueOf(stepCode),
+                stepCode = stepCode,
                 message = message
             )
         )
@@ -70,13 +89,26 @@ class ReceiverService(
             executeTransactionBuilderAction(chatId, data)
             return
         }
-        val stepCode = chatContextRepository.getUser(chatId)!!.stepCode!! // current step
-        if (data?.startsWith(SearchFilterAction.CALLBACK_PREFIX) == true && stepCode != StepCode.SEARCH_TRANSACTIONS.name) return
+        val stepCode = chatContextRepository.getUser(chatId)?.stepCode?.let(StepCode::valueOf) ?: return
+        when {
+            stepCode == StepCode.TRANSACTION_BUILDER -> return // Обрабатывается по токену превью.
+            stepCode.type == StepType.INLINE_KEYBOARD_MARKUP -> {
+                val message = callback.message ?: return
+                val messageId = message.messageId ?: return
+                if (message.chatId != chatId || data == null || !chatContextRepository.consumeCallback(
+                        chatId = chatId,
+                        stepCode = stepCode,
+                        token = messageId.toString()
+                    )
+                ) return
+            }
+            stepCode != StepCode.BUTTON_RESPONSE && stepCode != StepCode.PHOTO_BUTTON -> return
+        }
 
         applicationEventPublisher.publishEvent(
             TgReceivedCallbackEvent(
                 chatId = chatId,
-                stepCode = StepCode.valueOf(stepCode),
+                stepCode = stepCode,
                 callback = callback
             )
         )

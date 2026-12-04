@@ -11,6 +11,8 @@ package ru.telegram.bot.adapter.dto.enums
 enum class StepCode(val type: StepType, val botPause: Boolean) {
     // Common
     START(StepType.SEND_MESSAGE, false),
+    MENU(StepType.REPLY_KEYBOARD_MARKUP, true),
+    REPORTS(StepType.REPLY_KEYBOARD_MARKUP, true),
     HELP(StepType.SEND_MESSAGE, false),
     INFO(StepType.SEND_MESSAGE, false),
     COMMANDS(StepType.SEND_MESSAGE, false),
@@ -28,21 +30,22 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     // Transaction
     ADD_INCOME(StepType.SEND_MESSAGE, false),
     ADD_EXPENSE(StepType.SEND_MESSAGE, false),
-    SELECT_CATEGORY(StepType.SEND_MESSAGE, true), // с кнопками для выбора категории
+    SELECT_CATEGORY(StepType.INLINE_KEYBOARD_MARKUP, true), // с кнопками для выбора категории
     ENTER_AMOUNT(StepType.SEND_MESSAGE, true), // ожидаем ввода суммы
-    TRANSACTION_BUILDER(StepType.SEND_MESSAGE, true),
-    ASK_DATE(StepType.SEND_MESSAGE, true),
+    TRANSACTION_BUILDER(StepType.INLINE_KEYBOARD_MARKUP, true),
+    ASK_DATE(StepType.INLINE_KEYBOARD_MARKUP, true),
     ENTER_DATE(StepType.SEND_MESSAGE, true),
-    ASK_COMMENT(StepType.SEND_MESSAGE, true),
+    ASK_COMMENT(StepType.INLINE_KEYBOARD_MARKUP, true),
     ENTER_COMMENT(StepType.SEND_MESSAGE, true), // ожидаем ввода комментария
     CREATE_TRANSACTION(StepType.NO_MESSAGE, false),
-    SEARCH_TRANSACTIONS(StepType.SEND_MESSAGE, true),
+    SEARCH_TRANSACTIONS(StepType.INLINE_KEYBOARD_MARKUP, true),
     ENTER_SEARCH_PERIOD(StepType.SEND_MESSAGE, true),
-    ASK_TRANSACTION_TYPE(StepType.SEND_MESSAGE, true),
+    ASK_TRANSACTION_TYPE(StepType.INLINE_KEYBOARD_MARKUP, true),
     SHOW_TRANSACTIONS(StepType.SEND_MESSAGE, false),
     DELETE_TRANSACTION(StepType.SEND_MESSAGE, true), // ожидаем ввода displayId транзакции
-    ASK_DELETE_TRANSACTION(StepType.SEND_MESSAGE, true),
-    REMOVE_TRANSACTION(StepType.SEND_MESSAGE, false),
+    ASK_DELETE_TRANSACTION(StepType.INLINE_KEYBOARD_MARKUP, true),
+    REMOVE_TRANSACTION(StepType.NO_MESSAGE, false),
+    TRANSACTION_REMOVED(StepType.SEND_MESSAGE, false),
 
     // not used
 //    SETTINGS(StepType.INLINE_KEYBOARD_MARKUP, true),

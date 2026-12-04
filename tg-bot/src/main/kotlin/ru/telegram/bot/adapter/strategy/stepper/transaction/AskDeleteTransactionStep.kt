@@ -13,7 +13,7 @@ class AskDeleteTransactionStep(
         val user = chatContextRepository.getUser(chatId)
         return when (user?.accept) {
             true -> StepCode.REMOVE_TRANSACTION
-            false -> StepCode.FINAL
+            false -> StepCode.MENU
             else -> null // todo ERROR step?
         }
     }

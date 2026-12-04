@@ -6,6 +6,12 @@ Adapter for Telegram API
 3. Send to backend (REST API, events)
 4. Receive responses from back and send it to Tg
 
+## Главное меню
+
+В личном чате отправьте `/start`. Кнопки рядом с полем ввода открывают добавление дохода или расхода, поиск и удаление транзакций, баланс, отчёты, справку и информацию о боте. В «Отчётах» выберите период или нажмите «Назад».
+
+После завершения действия главное меню снова доступно. Если клавиатура скрыта, команда `/menu` откроет её. Если диалог ещё идёт, `/menu` закроет его и очистит временные данные. Прежние slash-команды можно вводить вручную.
+
 ## Разработка
 
 ### Подготовка локальной базы
@@ -22,7 +28,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 ### Как выполняется диалог
 
-1. [TelegramConsumer](src/main/kotlin/ru/telegram/bot/adapter/api/TelegramConsumer.kt) получает обновление. Зарегистрированная команда запускает сценарий через `TgStepMessageEvent`. Обычный ответ или нажатие inline-кнопки [ReceiverService](src/main/kotlin/ru/telegram/bot/adapter/service/ReceiverService.kt) привязывает к текущему `step_code` чата и передаёт в `TgReceivedMessageEvent` или `TgReceivedCallbackEvent`.
+1. [TelegramConsumer](src/main/kotlin/ru/telegram/bot/adapter/api/TelegramConsumer.kt) получает обновление. Зарегистрированная команда запускает сценарий через `TgStepMessageEvent`. [ReceiverService](src/main/kotlin/ru/telegram/bot/adapter/service/ReceiverService.kt) направляет нажатия кнопок меню в эти же обработчики, а ввод внутри сценария привязывает к текущему `step_code`. Inline-кнопки сценариев принимаются только с актуального сообщения или с актуальным токеном черновика.
 2. [ApplicationListener](src/main/kotlin/ru/telegram/bot/adapter/service/ApplicationListener.kt) обрабатывает `TgStepMessageEvent`: сохраняет новый шаг через `ChatContextRepository.updateUserStep` и вызывает `MessageService`. Переходы между шагами оформляйте через событие или возвращаемый `StepCode`.
 3. [MessageService](src/main/kotlin/ru/telegram/bot/adapter/service/MessageService.kt) формирует и отправляет ответ через `MessageContext` и `TelegramClient`. При `botPause = false` после отправки вызывается `StepContext.next`. При `botPause = true` следующий шаг вычисляется после обработки входящего ответа через `LogicContext`.
 4. [StepContext](src/main/kotlin/ru/telegram/bot/adapter/strategy/StepContext.kt) вызывает `getNextStep(chatId)` у подходящего `Step`. Возврат `null` завершает цепочку переходов. Для очистки контекста, черновика транзакции и параметров поиска верните `StepCode.FINAL`, как в `BalanceStep`.
@@ -70,7 +76,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 1. Кнопка «готово» на актуальном превью черновика переводит диалог в `CREATE_TRANSACTION`.
 2. Для `CREATE_TRANSACTION` заданы `NO_MESSAGE` и `botPause = false`. [CreateTransactionStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/CreateTransactionStep.kt) сначала сохраняет черновик через `TransactionService.addTransaction`, затем отправляет подтверждение из [create_transaction.ftl](src/main/resources/message/template/create_transaction.ftl).
-3. `CreateTransactionStep` возвращает `BALANCE`. После показа баланса `BalanceStep` переводит диалог в `FINAL` для очистки временных данных.
+3. К подтверждению прикреплено главное меню. `CreateTransactionStep` возвращает `FINAL` для очистки временных данных.
 4. При добавлении автоматического действия, для которого нужен подтверждённый результат, используйте внутренний шаг `NO_MESSAGE` для вызова сервиса и переходите к отдельному сообщению об успехе после успешной операции. Продумайте сценарий ошибки и повторное выполнение, особенно для операций записи. В текущем `CreateTransactionStep` черновик читается через `!!`, а ошибка вызова бэкенда не переводится в `ERROR`.
 
 ### Как добавить данные диалога
@@ -81,7 +87,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 ### Как проверить изменение
 
-- Используйте тесты в `tg-bot/src/test` как образцы. `AddIncomeCommandTest` проверяет подготовку, `EnterAmountChooserTest` и `EnterAmountStepTest` — ввод и переход, `SelectCategoryMessageTest` — разметку, `CreateTransactionStepTest` — вызов сервиса и переход к балансу. Для выборочной проверки запускайте `./gradlew :tg-bot:test --tests '*CreateTransactionStepTest'`. Для репозиторных тестов нужен Docker с поддержкой Testcontainers.
+- Используйте тесты в `tg-bot/src/test` как образцы. `AddIncomeCommandTest` проверяет подготовку, `EnterAmountChooserTest` и `EnterAmountStepTest` — ввод и переход, `SelectCategoryMessageTest` — разметку кнопок. Для репозиторных тестов нужен Docker с поддержкой Testcontainers.
 - В локальном боте проверьте запуск команды, переходы после текста или кнопки, повтор вопроса при неверном вводе, завершение и повторный запуск сценария. Для команды, которая пишет данные, проверьте результат в бэкенде.
 
 
@@ -97,7 +103,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
    -> ввод суммы<br>
    -> просмотр черновика и кнопок «ввести дату», «ввести комментарий», «готово»<br>
    -> добавление или изменение даты и комментария в любом порядке (опционально)<br>
-   -> «готово», сохранение транзакции и показ баланса<br>
+   -> «готово», сохранение транзакции и подтверждение с главным меню<br>
 
 2. Поиск транзакций через `/search_transactions`<br>
    -> настройка необязательных фильтров «Период» и «Категория». Их можно сочетать и сбрасывать по отдельности<br>
@@ -124,8 +130,8 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 ### QA
 Test cases
-1. Первый старт (регистрация пользователя в БД бота, бэка, показ приветственного сообщения и help сообщения)
-2. Старт существующего пользователя (есть в БД бота, бэка) -> показ баланса
+1. Первый старт (регистрация пользователя в БД бота и бэкенда, приветствие, справка и главное меню)
+2. Старт существующего пользователя (есть в БД бота и бэкенда) -> баланс с главным меню
 3. Add income<br>
    3.1 базовый (с датой по умолчанию (сегодняшней) и без коммента) <br>
    3.2 с указанной датой<br>

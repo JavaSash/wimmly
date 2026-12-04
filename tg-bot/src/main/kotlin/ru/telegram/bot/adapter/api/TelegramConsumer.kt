@@ -53,7 +53,9 @@ class TelegramConsumer(
      * For process non commands updates (message or push of button)
      */
     override fun processNonCommandUpdate(update: Update) {
-        receiverService.execute(update)
+        receiverService.execute(update) { command, message ->
+            getRegisteredCommand(command.command).processMessage(telegramClient, message, emptyArray())
+        }
     }
 
     @AfterBotRegistration

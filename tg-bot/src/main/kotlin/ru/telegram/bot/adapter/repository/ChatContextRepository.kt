@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository
 import ru.telegram.bot.adapter.domain.tables.tables.ChatContext.Companion.CHAT_CONTEXT
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.ChatContext
 import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.dto.enums.StepType
 /*
 todo iml with upd all needed fields
  */
@@ -37,10 +38,14 @@ class ChatContextRepository(private val dslContext: DSLContext) {
         dslContext.selectFrom(CHAT_CONTEXT).where(CHAT_CONTEXT.ID.eq(chatId)).fetchOneInto(ChatContext::class.java)
 
     // Обновление этапа в боте
-    fun updateUserStep(chatId: Long, stepCode: StepCode): ChatContext =
-        dslContext.update(CHAT_CONTEXT)
-            .set(CHAT_CONTEXT.STEP_CODE, stepCode.toString())
+    fun updateUserStep(chatId: Long, stepCode: StepCode): ChatContext {
+        val update = dslContext.update(CHAT_CONTEXT).set(CHAT_CONTEXT.STEP_CODE, stepCode.toString())
+        if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP) {
+            update.setNull(CHAT_CONTEXT.TEXT)
+        }
+        return update
             .where(CHAT_CONTEXT.ID.eq(chatId)).returning().fetchOne()!!.into(ChatContext::class.java)
+    }
 
     // Обновление данных пришедших от кнопок
     fun updateAccept(chatId: Long, accept: Boolean) {
@@ -56,10 +61,13 @@ class ChatContextRepository(private val dslContext: DSLContext) {
     }
 
     fun consumeTransactionPreview(chatId: Long, token: String): Boolean =
+        consumeCallback(chatId = chatId, stepCode = StepCode.TRANSACTION_BUILDER, token = token)
+
+    fun consumeCallback(chatId: Long, stepCode: StepCode, token: String): Boolean =
         dslContext.update(CHAT_CONTEXT)
             .setNull(CHAT_CONTEXT.TEXT)
             .where(CHAT_CONTEXT.ID.eq(chatId))
-            .and(CHAT_CONTEXT.STEP_CODE.eq(StepCode.TRANSACTION_BUILDER.name))
+            .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
             .and(CHAT_CONTEXT.TEXT.eq(token))
             .execute() == 1
 
