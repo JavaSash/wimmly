@@ -41,7 +41,7 @@ class AskDeleteTransactionStepTest {
     }
 
     @Test
-    fun `getNextStep should return FINAL when user accept is false`() {
+    fun `getNextStep should open MENU when user declines deletion`() {
         val user = formChatContext(accept = false)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
 
@@ -49,7 +49,7 @@ class AskDeleteTransactionStepTest {
 
         assertAll(
             { verify(chatContextRepository).getUser(chatId) },
-            { assertEquals(StepCode.FINAL, result) }
+            { assertEquals(StepCode.MENU, result) }
         )
     }
 

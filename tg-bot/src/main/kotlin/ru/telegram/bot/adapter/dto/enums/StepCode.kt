@@ -11,7 +11,8 @@ package ru.telegram.bot.adapter.dto.enums
 enum class StepCode(val type: StepType, val botPause: Boolean) {
     // Common
     START(StepType.SEND_MESSAGE, false),
-    MENU(StepType.REPLY_KEYBOARD_MARKUP, true),
+    MENU(StepType.NO_MESSAGE, false),
+    MAIN_MENU(StepType.REPLY_KEYBOARD_MARKUP, true),
     REPORTS(StepType.REPLY_KEYBOARD_MARKUP, true),
     HELP(StepType.SEND_MESSAGE, false),
     INFO(StepType.SEND_MESSAGE, false),

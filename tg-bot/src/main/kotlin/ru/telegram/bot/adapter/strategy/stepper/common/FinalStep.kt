@@ -20,6 +20,11 @@ class FinalStep(
     companion object : KLogging()
 
     override fun getNextStep(chatId: Long): StepCode? {
+        clearDialogState(chatId)
+        return null
+    }
+
+    fun clearDialogState(chatId: Long) {
         logger.info { "$$$ FinalStep.cleanup for chat: $chatId" }
 
         var hasErrors = false
@@ -45,6 +50,5 @@ class FinalStep(
         if (!hasErrors) {
             logger.info { "$$$ Dialog cleanup successful for chat: $chatId" }
         }
-        return null // no steps after
     }
 }

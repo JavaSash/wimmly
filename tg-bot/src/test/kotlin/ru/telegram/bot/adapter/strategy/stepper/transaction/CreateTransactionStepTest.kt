@@ -9,7 +9,7 @@ import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardRemove
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.enums.StepCode
@@ -40,7 +40,7 @@ class CreateTransactionStepTest {
     }
 
     @Test
-    fun `getNextStep should confirm the saved transaction and return BALANCE`() {
+    fun `saving shows confirmation with the main menu and goes straight to cleanup`() {
         val trxDraft = formTransactionDraft()
         val transaction = formTransactionRs()
         whenever(transactionDraftRepository.getTransactionDraft(chatId)).thenReturn(trxDraft)
@@ -59,8 +59,8 @@ class CreateTransactionStepTest {
             { assertEquals(chatId.toString(), message.firstValue.chatId) },
             { assertEquals("Транзакция успешно добавлена!", message.firstValue.text) },
             { assertEquals("HTML", message.firstValue.parseMode) },
-            { assertInstanceOf(ReplyKeyboardRemove::class.java, message.firstValue.replyMarkup) },
-            { assertEquals(StepCode.BALANCE, result) }
+            { assertTrue(assertInstanceOf(ReplyKeyboardMarkup::class.java, message.firstValue.replyMarkup).keyboard.flatten().any { it.text == "Баланс" }) },
+            { assertEquals(StepCode.FINAL, result) }
         )
     }
 
@@ -76,7 +76,7 @@ class CreateTransactionStepTest {
     }
 
     @Test
-    fun `getNextStep should return BALANCE when confirmation delivery fails`() {
+    fun `getNextStep should clean up when confirmation delivery fails`() {
         val trxDraft = formTransactionDraft()
         val transaction = formTransactionRs()
         whenever(transactionDraftRepository.getTransactionDraft(chatId)).thenReturn(trxDraft)
@@ -84,7 +84,7 @@ class CreateTransactionStepTest {
         whenever(confirmation.render(transaction)).thenReturn("Транзакция успешно добавлена!")
         whenever(telegramClient.execute(any<SendMessage>())).thenThrow(IllegalStateException("Telegram unavailable"))
 
-        assertEquals(StepCode.BALANCE, createTransactionStep.getNextStep(chatId))
+        assertEquals(StepCode.FINAL, createTransactionStep.getNextStep(chatId))
         verify(txService).addTransaction(trxDraft)
     }
 

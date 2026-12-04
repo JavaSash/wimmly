@@ -35,7 +35,7 @@ class TelegramConsumerTest {
             telegramClient = telegramClient
         )
         val expectedIdentifiers = listOf(
-            "start", "help", "info", "commands", "balance", "report_today", "report_week",
+            "start", "menu", "help", "info", "commands", "balance", "report_today", "report_week",
             "report_month", "report_year", "add_income", "add_expense", "search_transactions", "delete_transaction"
         )
         val request = argumentCaptor<SetMyCommands>()
@@ -46,6 +46,7 @@ class TelegramConsumerTest {
         assertAll(
             { verify(telegramClient).execute(request.capture()) },
             { assertEquals(expectedIdentifiers, request.firstValue.commands.map { it.command }) },
+            { assertEquals("Открыть меню", request.firstValue.commands.single { it.command == "menu" }.description) },
             { assertTrue(request.firstValue.commands.all { russianLetter.containsMatchIn(it.description) }) }
         )
     }

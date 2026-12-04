@@ -34,10 +34,11 @@ class ShowTransactionsRepository(
         logger.info { "$$$ ShowTransactionsRepository.getData for chatId=$chatId" }
         val searchCtx = searchContextRepository.findById(chatId)!!
         val flowCtx = chatContextRepository.getUser(chatId)!!.flowContext
+        val flow = StepCode.entries.firstOrNull { it.name == flowCtx }
         logger.debug { "$$$ [ShowTransactionsRepository] found search context: $searchCtx for flow: $flowCtx" }
 
-        val transactions: List<TransactionRs> = when (flowCtx) {
-            StepCode.SEARCH_TRANSACTIONS.name -> {
+        val transactions: List<TransactionRs> = when (flow) {
+            StepCode.SEARCH_TRANSACTIONS -> {
                 transactionService.getTransactionsWithFilters(
                     rq = TransactionSearchRq(
                         type = searchCtx.type,
@@ -51,7 +52,7 @@ class ShowTransactionsRepository(
                 )
             }
 
-            StepCode.DELETE_TRANSACTION.name -> {
+            StepCode.DELETE_TRANSACTION -> {
                 transactionService.getUserTransactionByDisplayId(chatId, searchCtx.trxId!!)
                     ?.let { listOf(it) }
                     ?: emptyList()
@@ -68,6 +69,7 @@ class ShowTransactionsRepository(
             .associateWith(categoryRepository::getCategoryNames)
 
         return ShowTransactionsDto(
+            flow = flow,
             transactions = transactions.map { tx ->
                 TransactionItem(
                     displayId = tx.displayId,

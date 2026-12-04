@@ -7,7 +7,7 @@ import ru.telegram.bot.adapter.dto.ReplyMarkupDto
 import ru.telegram.bot.adapter.dto.enums.BotCommand
 
 internal object BotMenu {
-    const val REPORTS = "Отчёты"
+    const val REPORTS_BUTTON = "Отчёты"
     const val BACK = "Назад"
 
     val main = mapOf(
@@ -16,7 +16,7 @@ internal object BotMenu {
         "Найти транзакции" to BotCommand.SEARCH_TRANSACTIONS,
         "Удалить транзакцию" to BotCommand.DELETE_TRANSACTION,
         "Баланс" to BotCommand.BALANCE,
-        REPORTS to null,
+        REPORTS_BUTTON to null,
         "Справка" to BotCommand.HELP,
         "О боте" to BotCommand.INFO
     )

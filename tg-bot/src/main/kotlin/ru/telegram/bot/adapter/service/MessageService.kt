@@ -19,13 +19,14 @@ import ru.telegram.bot.adapter.dto.MarkupDataDto
 import ru.telegram.bot.adapter.dto.ReplyMarkupDto
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
+import ru.telegram.bot.adapter.event.TgInlineMessageSentEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.strategy.MessageContext
 import ru.telegram.bot.adapter.strategy.StepContext
 import ru.telegram.bot.adapter.strategy.dto.DataModel
 
 /**
- * Forms Tg API msg object to send in tg-bot
+ * Формирует и отправляет сообщения Telegram для текущего шага диалога.
  */
 @Service
 class MessageService(
@@ -37,21 +38,21 @@ class MessageService(
 
     companion object : KLogging()
 
+    /**
+     * Выбирает способ отправки по [StepCode.type]. Для [StepType.NO_MESSAGE] отправка пропускается.
+     * Если шаг не ждёт ответа пользователя и [StepContext] определяет следующий шаг,
+     * публикует [TgStepMessageEvent] для продолжения диалога.
+     */
     fun sendMessageToBot(
         chatId: Long,
-        stepCode: StepCode,
-        attachMainMenu: Boolean = false
-    ): Int? {
-        val sentMessageId = when (stepCode.type) {
+        stepCode: StepCode
+    ) {
+        when (stepCode.type) {
             StepType.SEND_MESSAGE,
-            StepType.REPLY_KEYBOARD_MARKUP,
-            StepType.INLINE_KEYBOARD_MARKUP ->
-                telegramClient.execute(sendMessage(chatId, stepCode, attachMainMenu))?.messageId
-            StepType.SEND_PHOTO -> telegramClient.execute(sendPhoto(chatId, stepCode))?.messageId
-            StepType.NO_MESSAGE -> {
-                logger.info { "$$$ Step $stepCode has ${StepType.NO_MESSAGE.name} type, skipping message" }
-                null
-            }
+            StepType.REPLY_KEYBOARD_MARKUP -> telegramClient.execute(sendMessage(chatId, stepCode))
+            StepType.INLINE_KEYBOARD_MARKUP -> sendInlineMessage(chatId, stepCode)
+            StepType.SEND_PHOTO -> telegramClient.execute(sendPhoto(chatId, stepCode))
+            StepType.NO_MESSAGE -> logger.info { "$$$ Step $stepCode has ${StepType.NO_MESSAGE.name} type, skipping message" }
         }
         if (!stepCode.botPause) { // если нет паузы, то формируем следующее сообщение
             val nextStep = stepContext.next(chatId, stepCode)
@@ -64,7 +65,17 @@ class MessageService(
                 )
             }
         }
-        return sentMessageId
+    }
+
+    /**
+     * После отправки публикует ID сообщения для проверки актуальности inline-кнопок.
+     * На шаге [StepCode.TRANSACTION_BUILDER] актуальность определяется токеном превью.
+     */
+    private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
+        val message = telegramClient.execute(sendMessage(chatId, stepCode))
+        if (stepCode == StepCode.TRANSACTION_BUILDER) return // Превью проверяется по своему токену.
+        val messageId = message?.messageId ?: return
+        applicationEventPublisher.publishEvent(TgInlineMessageSentEvent(chatId, messageId))
     }
 
     private fun sendPhoto(chatId: Long, stepCode: StepCode): SendPhoto {
@@ -83,15 +94,17 @@ class MessageService(
             .build()
     }
 
-    // SendMessage - объект телеграм АПИ для отправки сообщения
-    private fun sendMessage(chatId: Long, stepCode: StepCode, attachMainMenu: Boolean): SendMessage {
+    /**
+     * Собирает текстовый ответ. Приоритет имеют inline-кнопки, затем reply-кнопки
+     * из модели сообщения и клавиатура меню для шага. Если кнопок нет, скрывает reply-клавиатуру.
+     */
+    private fun sendMessage(chatId: Long, stepCode: StepCode): SendMessage {
         val message = messageContext.getMessage(chatId, stepCode)
             ?: throw IllegalStateException("message is null")
-        // Отправляем в бота сообщение с кнопками
         val markup = message.inlineButtons.getInlineKeyboardMarkup()
             .takeIf { it.keyboard.isNotEmpty() }
             ?: message.replyButtons.takeIf { it.isNotEmpty() }?.getReplyMarkup()
-            ?: (if (attachMainMenu) BotMenu.keyboard(BotMenu.main.keys) else menuMarkup(stepCode))
+            ?: menuMarkup(stepCode)
             ?: ReplyKeyboardRemove(true)
 
         val sendMessage = SendMessage.builder()
@@ -105,9 +118,10 @@ class MessageService(
         return sendMessage
     }
 
+    /** Выбирает главное меню или подменю отчётов для шагов, на которых доступна навигация. */
     private fun menuMarkup(stepCode: StepCode): ReplyKeyboardMarkup? = when (stepCode) {
         StepCode.REPORTS -> BotMenu.keyboard(BotMenu.reports.keys)
-        StepCode.MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS,
+        StepCode.MAIN_MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS,
         StepCode.BALANCE, StepCode.REPORT_TODAY, StepCode.REPORT_WEEK,
         StepCode.REPORT_MONTH, StepCode.REPORT_YEAR, StepCode.TRANSACTION_REMOVED ->
             BotMenu.keyboard(BotMenu.main.keys)
@@ -134,14 +148,15 @@ class MessageService(
     }
 
     private fun List<ReplyMarkupDto>.getReplyMarkup(): ReplyKeyboard {
-        val keyboardRows = this.map { rmd ->
-            KeyboardRow(
-                KeyboardButton.builder()
-                    .text(rmd.text)
-                    .requestContact(rmd.requestContact)
-                    .build()
-            )
+        val keyboardRows = withIndex().groupBy { (index, button) -> button.rowPos ?: index }.values.map { row ->
+            KeyboardRow(row.map { (_, button) ->
+                KeyboardButton.builder().text(button.text).requestContact(button.requestContact).build()
+            })
         }
-        return ReplyKeyboardMarkup.builder().keyboard(keyboardRows).build()
+        val markup = ReplyKeyboardMarkup.builder().keyboard(keyboardRows)
+        if (any { it.rowPos != null }) {
+            markup.resizeKeyboard(true).oneTimeKeyboard(true)
+        }
+        return markup.build()
     }
 }

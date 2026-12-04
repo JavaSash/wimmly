@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
@@ -17,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.MarkupDataDto
@@ -47,6 +50,31 @@ class MessageServiceTest {
 
     private val chatId = CHAT_ID
     private val msg = "msg"
+
+    @ParameterizedTest
+    @EnumSource(value = StepCode::class, names = ["HELP", "BALANCE", "REPORT_TODAY", "REPORT_WEEK", "REPORT_MONTH", "REPORT_YEAR", "TRANSACTION_REMOVED"])
+    fun `help balance reports and deletion confirmation carry the main menu`(step: StepCode) {
+        whenever(messageContext.getMessage(chatId, step)).thenReturn(MessageModelDto(message = msg, inlineButtons = emptyList()))
+
+        messageService.sendMessageToBot(chatId, step)
+
+        val request = argumentCaptor<SendMessage>()
+        verify(telegramClient).execute(request.capture())
+        val keyboard = request.firstValue.replyMarkup as ReplyKeyboardMarkup
+        assertEquals(listOf("Добавить доход", "Добавить расход", "Найти транзакции", "Удалить транзакцию", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text })
+    }
+
+    @Test
+    fun `reports submenu displays the four periods and back`() {
+        whenever(messageContext.getMessage(chatId, StepCode.REPORTS)).thenReturn(MessageModelDto(message = msg, inlineButtons = emptyList()))
+
+        messageService.sendMessageToBot(chatId, StepCode.REPORTS)
+
+        val request = argumentCaptor<SendMessage>()
+        verify(telegramClient).execute(request.capture())
+        val keyboard = request.firstValue.replyMarkup as ReplyKeyboardMarkup
+        assertEquals(listOf("За сегодня", "За неделю", "За месяц", "За год", "Назад"), keyboard.keyboard.flatten().map { it.text })
+    }
 
     @Test
     fun `category keyboard sends Russian text with the English callback`() {

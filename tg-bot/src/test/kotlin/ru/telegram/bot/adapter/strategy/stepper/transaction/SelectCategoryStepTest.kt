@@ -14,6 +14,8 @@ import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.formChatContext
 import ru.telegram.bot.adapter.repository.ChatContextRepository
+import ru.telegram.bot.adapter.service.ErrorService
+import ru.telegram.bot.adapter.strategy.stepper.common.ErrorStep
 
 @ExtendWith(MockitoExtension::class)
 class SelectCategoryStepTest {
@@ -27,6 +29,22 @@ class SelectCategoryStepTest {
     @BeforeEach
     fun setup() {
         selectCategoryStep = SelectCategoryStep(chatContextRepository)
+    }
+
+    @Test
+    fun `category validation failure goes through ERROR and returns to category selection`() {
+        val context = formChatContext(flowContext = StepCode.ADD_INCOME.name).copy(
+            errorMsg = "Эта категория больше недоступна",
+            errorStep = StepCode.SELECT_CATEGORY.name
+        )
+        whenever(chatContextRepository.getUser(chatId)).thenReturn(context)
+
+        val errorStep = ErrorStep(ErrorService(chatContextRepository))
+        assertAll(
+            { assertEquals(StepCode.ERROR, selectCategoryStep.getNextStep(chatId)) },
+            { assertEquals(StepCode.SELECT_CATEGORY, errorStep.getNextStep(chatId)) },
+            { verify(chatContextRepository).clearErrorData(chatId) }
+        )
     }
 
     @Test

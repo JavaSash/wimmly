@@ -30,6 +30,8 @@ class ReceiverService(
 
     companion object : KLogging()
 
+    private val menuInputHandler = MenuInputHandler(applicationEventPublisher)
+
     /**
      * Main input method, defines update type
      * @param update - callbackQuery for button or message
@@ -54,22 +56,8 @@ class ReceiverService(
         if (chatId <= 0) return
         val context = chatContextRepository.getUser(chatId) ?: return
         val stepCode = context.stepCode?.let(StepCode::valueOf)
-        when (stepCode) {
-            null, StepCode.FINAL, StepCode.MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS -> {
-                val text = message.text
-                if (text == BotMenu.REPORTS) {
-                    applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, StepCode.REPORTS))
-                } else {
-                    BotMenu.main[text]?.let { runCommand(it, message) }
-                }
-                return
-            }
-            StepCode.REPORTS -> {
-                BotMenu.reports[message.text]?.let { runCommand(it, message) }
-                return
-            }
-            else -> if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP || stepCode.type == StepType.NO_MESSAGE) return
-        }
+        if (menuInputHandler.handle(stepCode = stepCode, message = message, runCommand = runCommand)) return
+        if (stepCode == null || stepCode.type == StepType.INLINE_KEYBOARD_MARKUP || stepCode.type == StepType.NO_MESSAGE) return
         applicationEventPublisher.publishEvent(
             TgReceivedMessageEvent(
                 chatId = chatId,
@@ -86,24 +74,12 @@ class ReceiverService(
         val chatId = callback.from.id
         val data = callback.data
         if (data != null && data.startsWith(TransactionBuilderAction.CALLBACK_PREFIX)) {
-            executeTransactionBuilderAction(chatId, data)
+            val nextStep = chatContextRepository.consumePreviewAction(chatId, data) ?: return
+            applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, nextStep))
             return
         }
         val stepCode = chatContextRepository.getUser(chatId)?.stepCode?.let(StepCode::valueOf) ?: return
-        when {
-            stepCode == StepCode.TRANSACTION_BUILDER -> return // Обрабатывается по токену превью.
-            stepCode.type == StepType.INLINE_KEYBOARD_MARKUP -> {
-                val message = callback.message ?: return
-                val messageId = message.messageId ?: return
-                if (message.chatId != chatId || data == null || !chatContextRepository.consumeCallback(
-                        chatId = chatId,
-                        stepCode = stepCode,
-                        token = messageId.toString()
-                    )
-                ) return
-            }
-            stepCode != StepCode.BUTTON_RESPONSE && stepCode != StepCode.PHOTO_BUTTON -> return
-        }
+        if (!chatContextRepository.acceptInlineCallback(chatId = chatId, stepCode = stepCode, callback = callback)) return
 
         applicationEventPublisher.publishEvent(
             TgReceivedCallbackEvent(
@@ -114,12 +90,4 @@ class ReceiverService(
         )
     }
 
-    private fun executeTransactionBuilderAction(chatId: Long, data: String) {
-        val payload = data.removePrefix(TransactionBuilderAction.CALLBACK_PREFIX)
-        val action = TransactionBuilderAction.entries.firstOrNull { it.name == payload.substringBefore(':') } ?: return
-        val token = payload.substringAfter(':', missingDelimiterValue = "")
-        if (token.isEmpty() || !chatContextRepository.consumeTransactionPreview(chatId, token)) return
-
-        applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, action.nextStep))
-    }
 }

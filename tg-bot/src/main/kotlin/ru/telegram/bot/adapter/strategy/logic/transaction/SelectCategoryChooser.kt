@@ -6,9 +6,11 @@ import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import ru.telegram.bot.adapter.dto.budget.CategoryDto
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.repository.SearchContextRepository
 import ru.telegram.bot.adapter.repository.TransactionDraftRepository
+import ru.telegram.bot.adapter.service.ErrorService
 import ru.telegram.bot.adapter.strategy.data.transaction.SelectCategoryRepository
 import ru.telegram.bot.adapter.strategy.dto.SelectCategoryDto
 import ru.telegram.bot.adapter.strategy.logic.common.CallbackChooser
@@ -19,6 +21,7 @@ class SelectCategoryChooser(
     private val selectCategoryRepository: SelectCategoryRepository,
     private val transactionDraftRepository: TransactionDraftRepository,
     private val searchContextRepository: SearchContextRepository,
+    private val errorService: ErrorService = ErrorService(chatContextRepository)
 ) : CallbackChooser {
 
     companion object : KLogging()
@@ -43,8 +46,12 @@ class SelectCategoryChooser(
             }
             logger.info { "$$$ Category selected: code=${category.code}, desc=${category.description}" }
         } else {
-            logger.error { "$$$ Unknown category code: $selectedCategoryCode" }
-            return ExecuteStatus.NOTHING // todo error step?
+            errorService.logError(
+                chatId = chatId,
+                exc = ValidationException("Эта категория больше недоступна. Выберите категорию из обновлённого списка."),
+                data = selectedCategoryCode,
+                errorStep = StepCode.SELECT_CATEGORY
+            )
         }
         return ExecuteStatus.FINAL
     }

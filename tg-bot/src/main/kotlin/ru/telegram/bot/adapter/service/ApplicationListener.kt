@@ -6,8 +6,6 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
-import ru.telegram.bot.adapter.dto.enums.StepCode
-import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
@@ -60,24 +58,10 @@ class ApplicationListener(
         @EventListener
         fun onApplicationEvent(event: TgStepMessageEvent) {
             logger.info { "$$$ ApplicationListener.StepMessage TgStepMessageEvent data: \nchantId: ${event.chatId}\n stepCode:${event.stepCode}" }
-            if (event.stepCode == StepCode.MENU) {
-                stepContext.next(event.chatId, StepCode.FINAL)
-            }
             // Обновляем шаг в бд (тут, а не в Step\Chooser классах)
-            val context = chatContextRepository.updateUserStep(event.chatId, event.stepCode)
+            chatContextRepository.updateUserStep(event.chatId, event.stepCode)
             // Отправляем сообщение в бота (и формируем)
-            val isSearchResult = event.stepCode == StepCode.SHOW_TRANSACTIONS &&
-                context.flowContext == StepCode.SEARCH_TRANSACTIONS.name
-            val messageId = messageService.sendMessageToBot(
-                chatId = event.chatId,
-                stepCode = event.stepCode,
-                attachMainMenu = isSearchResult
-            )
-            if (messageId != null && event.stepCode.type == StepType.INLINE_KEYBOARD_MARKUP &&
-                event.stepCode != StepCode.TRANSACTION_BUILDER
-            ) {
-                chatContextRepository.updateText(event.chatId, messageId.toString())
-            }
+            messageService.sendMessageToBot(event.chatId, event.stepCode)
         }
     }
 

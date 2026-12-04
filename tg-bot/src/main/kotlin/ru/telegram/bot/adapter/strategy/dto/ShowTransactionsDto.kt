@@ -1,7 +1,10 @@
 package ru.telegram.bot.adapter.strategy.dto
 
+import ru.telegram.bot.adapter.dto.enums.StepCode
+
 data class ShowTransactionsDto(
     val transactions: List<TransactionItem>,
+    val flow: StepCode? = null,
 ): DataModel
 
 data class TransactionItem(

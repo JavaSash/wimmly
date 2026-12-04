@@ -33,7 +33,7 @@ class RemoveTransactionStepTest {
     }
 
     @Test
-    fun `getNextStep should remove transaction and return FINAL`() {
+    fun `getNextStep should remove transaction before showing confirmation`() {
         val searchContext = formSearchContext()
         whenever(searchContextRepository.findById(chatId)).thenReturn(searchContext)
         doNothing().whenever(transactionService).removeTransaction(any(), any())
@@ -43,7 +43,7 @@ class RemoveTransactionStepTest {
         assertAll(
             { verify(searchContextRepository).findById(chatId) },
             { verify(transactionService).removeTransaction(chatId, searchContext.trxId!!) },
-            { assertEquals(StepCode.FINAL, result) }
+            { assertEquals(StepCode.TRANSACTION_REMOVED, result) }
         )
     }
 

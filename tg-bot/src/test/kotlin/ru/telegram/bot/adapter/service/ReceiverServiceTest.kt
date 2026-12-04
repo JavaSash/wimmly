@@ -29,6 +29,8 @@ class ReceiverServiceTest {
     lateinit var chatCtxRepo: ChatContextRepository
     @InjectMocks
     lateinit var receiverService: ReceiverService
+    @Mock
+    lateinit var callbackMessage: Message
 
     @Test
     fun `execute should publish message event`() {
@@ -64,7 +66,12 @@ class ReceiverServiceTest {
         whenever(update.callbackQuery).thenReturn(callback)
         whenever(callback.from).thenReturn(from)
         whenever(from.id).thenReturn(CHAT_ID)
-        whenever(chatCtxRepo.getUser(CHAT_ID)).thenReturn(ChatContext(id = CHAT_ID, stepCode = StepCode.START.name))
+        whenever(callback.message).thenReturn(callbackMessage)
+        whenever(callbackMessage.chatId).thenReturn(CHAT_ID)
+        whenever(callbackMessage.messageId).thenReturn(42)
+        whenever(callback.data).thenReturn("YES")
+        whenever(chatCtxRepo.getUser(CHAT_ID)).thenReturn(ChatContext(id = CHAT_ID, stepCode = StepCode.ASK_DELETE_TRANSACTION.name))
+        whenever(chatCtxRepo.consumeCallback(CHAT_ID, StepCode.ASK_DELETE_TRANSACTION, "42")).thenReturn(true)
         receiverService.execute(update)
 
         val eventCaptor = argumentCaptor<TgReceivedCallbackEvent>()
@@ -73,7 +80,7 @@ class ReceiverServiceTest {
 
         assertAll(
             { assertEquals(CHAT_ID, eventCaptor.firstValue.chatId) },
-            { assertEquals(StepCode.START, eventCaptor.firstValue.stepCode) },
+            { assertEquals(StepCode.ASK_DELETE_TRANSACTION, eventCaptor.firstValue.stepCode) },
             { assertEquals(callback, eventCaptor.firstValue.callback) }
         )
     }

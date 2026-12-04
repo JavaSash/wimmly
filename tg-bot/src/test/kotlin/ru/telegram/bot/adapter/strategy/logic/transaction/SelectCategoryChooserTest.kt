@@ -116,7 +116,7 @@ class SelectCategoryChooserTest {
     }
 
     @Test
-    fun `execute should return NOTHING when category not found`() {
+    fun `unavailable category records a recoverable error without changing the category`() {
         val flowContext = StepCode.SEARCH_TRANSACTIONS.name
         val callback = formCallbackQuery("UNKNOWN")
         val user = formChatContext(flowContext = flowContext)
@@ -132,7 +132,8 @@ class SelectCategoryChooserTest {
         val result = chooser.execute(chatId, callback)
 
         assertAll(
-            { assertEquals(ExecuteStatus.NOTHING, result) },
+            { assertEquals(ExecuteStatus.FINAL, result) },
+            { verify(chatContextRepository).updateErrorMsgAndErrorStep(chatId, "Эта категория больше недоступна. Выберите категорию из обновлённого списка.", StepCode.SELECT_CATEGORY) },
             { verify(transactionDraftRepository, never()).updateCategory(any(), any()) },
             { verify(searchContextRepository, never()).updateCategory(any(), any()) },
             { verify(selectCategoryRepository).getData(chatId) },

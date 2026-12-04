@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.service
 
 import mu.KLogging
 import org.springframework.stereotype.Service
+import ru.telegram.bot.adapter.domain.tables.tables.pojos.ChatContext
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
@@ -34,9 +35,13 @@ class ErrorService(private val chatContextRepository: ChatContextRepository) {
     }
 
     fun resolveNextStep(chatId: Long, onSuccessStep: StepCode): StepCode {
-        val chatCtx = chatContextRepository.getUser(chatId)
-        logger.info { "$$$ [ErrorService] Choose next step for user data: $chatCtx" }
-        return if (chatCtx?.errorMsg == null && chatCtx?.errorStep == null) onSuccessStep
+        val context = chatContextRepository.getUser(chatId)
+        return resolveNextStep(context = context, onSuccessStep = onSuccessStep) ?: onSuccessStep
+    }
+
+    fun resolveNextStep(context: ChatContext?, onSuccessStep: StepCode?): StepCode? {
+        logger.info { "$$$ [ErrorService] Choose next step for user data: $context" }
+        return if (context?.errorMsg == null && context?.errorStep == null) onSuccessStep
         else StepCode.ERROR
     }
 
