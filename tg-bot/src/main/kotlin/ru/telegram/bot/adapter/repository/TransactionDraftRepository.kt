@@ -3,6 +3,7 @@ package ru.telegram.bot.adapter.repository
 import mu.KLogging
 import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
+import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.domain.tables.tables.TransactionDraft.Companion.TRANSACTION_DRAFT
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
 import java.math.BigDecimal
@@ -27,6 +28,17 @@ class TransactionDraftRepository(private val dslContext: DSLContext) {
         dslContext.selectFrom(TRANSACTION_DRAFT)
             .where(TRANSACTION_DRAFT.CHAT_ID.eq(chatId))
             .fetchOneInto(TransactionDraft::class.java)
+
+    fun initializeForEdit(chatId: Long, transaction: TransactionRs) {
+        dslContext.update(TRANSACTION_DRAFT)
+            .set(TRANSACTION_DRAFT.TYPE, transaction.type)
+            .set(TRANSACTION_DRAFT.CATEGORY, transaction.category)
+            .set(TRANSACTION_DRAFT.AMOUNT, transaction.amount)
+            .set(TRANSACTION_DRAFT.DATE, transaction.createdAt)
+            .set(TRANSACTION_DRAFT.COMMENT, transaction.comment)
+            .where(TRANSACTION_DRAFT.CHAT_ID.eq(chatId))
+            .execute()
+    }
 
     fun updateCategory(chatId: Long, category: String) {
         dslContext.update(TRANSACTION_DRAFT)

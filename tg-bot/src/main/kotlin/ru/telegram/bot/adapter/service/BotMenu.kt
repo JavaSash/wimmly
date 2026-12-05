@@ -14,6 +14,7 @@ internal object BotMenu {
         "Добавить доход" to BotCommand.ADD_INCOME,
         "Добавить расход" to BotCommand.ADD_EXPENSE,
         "Найти транзакции" to BotCommand.SEARCH_TRANSACTIONS,
+        "Изменить транзакцию" to BotCommand.EDIT_TRANSACTION,
         "Удалить транзакцию" to BotCommand.DELETE_TRANSACTION,
         "Баланс" to BotCommand.BALANCE,
         REPORTS_BUTTON to null,

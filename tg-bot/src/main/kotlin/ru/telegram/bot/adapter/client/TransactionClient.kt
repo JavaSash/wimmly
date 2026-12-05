@@ -5,12 +5,16 @@ import org.springframework.web.bind.annotation.*
 import ru.telegram.bot.adapter.dto.budget.TransactionRq
 import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.dto.budget.TransactionSearchRq
+import java.util.UUID
 
 @FeignClient(name = "budget-tx", url = "\${clients.budget.url}")
 interface TransactionClient {
 
     @PostMapping("/api/transaction")
     fun addTransaction(@RequestBody request: TransactionRq): TransactionRs
+
+    @PutMapping("/api/transaction/{id}")
+    fun updateTransaction(@PathVariable id: UUID, @RequestBody request: TransactionRq): TransactionRs
 
     @PostMapping("/api/transaction/search")
     fun getTransactionsWithFilters(@RequestBody rq: TransactionSearchRq): List<TransactionRs>

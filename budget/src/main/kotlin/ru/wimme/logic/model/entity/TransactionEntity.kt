@@ -16,15 +16,15 @@ data class TransactionEntity(
     val displayId : Long,
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val type: TransactionType,
+    var type: TransactionType,
     @Column(name = "user_id", nullable = false)
     val userId: String,
     @Column(nullable = false)
-    val category: String,
+    var category: String,
     @Column(nullable = false)
-    val amount: BigDecimal,
+    var amount: BigDecimal,
     @Column(nullable = true)
-    val comment: String?,
+    var comment: String?,
     @Column(name = "created_at", nullable = false)
-    val createdAt: Instant = Instant.now(),
+    var createdAt: Instant = Instant.now(),
 ) : BaseEntity()

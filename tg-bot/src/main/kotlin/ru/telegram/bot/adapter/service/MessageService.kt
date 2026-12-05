@@ -72,8 +72,12 @@ class MessageService(
      * На шаге [StepCode.TRANSACTION_BUILDER] актуальность определяется токеном превью.
      */
     private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
-        val message = telegramClient.execute(sendMessage(chatId, stepCode))
-        if (stepCode == StepCode.TRANSACTION_BUILDER) return // Превью проверяется по своему токену.
+        sendResponse(chatId = chatId, response = sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
+    }
+
+    fun sendResponse(chatId: Long, response: SendMessage, registerInline: Boolean = true) {
+        val message = telegramClient.execute(response)
+        if (!registerInline || response.replyMarkup !is InlineKeyboardMarkup) return
         val messageId = message?.messageId ?: return
         applicationEventPublisher.publishEvent(TgInlineMessageSentEvent(chatId, messageId))
     }
@@ -128,25 +132,6 @@ class MessageService(
         else -> null
     }
 
-    // Формируем модель кнопок
-    private fun List<MarkupDataDto>.getInlineKeyboardMarkup(): InlineKeyboardMarkup {
-
-        var inlineKeyboardButtonsInner: MutableList<InlineKeyboardButton>
-        val inlineKeyboardButtons: MutableList<MutableList<InlineKeyboardButton>> = mutableListOf()
-
-        this.groupBy { it.rowPos }.toSortedMap().forEach { entry: Map.Entry<Int, List<MarkupDataDto>> ->
-            inlineKeyboardButtonsInner = mutableListOf()
-            entry.value.forEach { markup: MarkupDataDto ->
-                val button = InlineKeyboardButton(markup.text)
-                button.callbackData = markup.callbackData
-                inlineKeyboardButtonsInner.add(button)
-            }
-            inlineKeyboardButtons.add(inlineKeyboardButtonsInner.toMutableList())
-        }
-        val rows = inlineKeyboardButtons.map { InlineKeyboardRow(it) }
-        return InlineKeyboardMarkup(rows)
-    }
-
     private fun List<ReplyMarkupDto>.getReplyMarkup(): ReplyKeyboard {
         val keyboardRows = withIndex().groupBy { (index, button) -> button.rowPos ?: index }.values.map { row ->
             KeyboardRow(row.map { (_, button) ->
@@ -159,4 +144,23 @@ class MessageService(
         }
         return markup.build()
     }
+}
+
+// Формируем модель кнопок
+internal fun List<MarkupDataDto>.getInlineKeyboardMarkup(): InlineKeyboardMarkup {
+
+    var inlineKeyboardButtonsInner: MutableList<InlineKeyboardButton>
+    val inlineKeyboardButtons: MutableList<MutableList<InlineKeyboardButton>> = mutableListOf()
+
+    this.groupBy { it.rowPos }.toSortedMap().forEach { entry: Map.Entry<Int, List<MarkupDataDto>> ->
+        inlineKeyboardButtonsInner = mutableListOf()
+        entry.value.forEach { markup: MarkupDataDto ->
+            val button = InlineKeyboardButton(markup.text)
+            button.callbackData = markup.callbackData
+            inlineKeyboardButtonsInner.add(button)
+        }
+        inlineKeyboardButtons.add(inlineKeyboardButtonsInner.toMutableList())
+    }
+    val rows = inlineKeyboardButtons.map { InlineKeyboardRow(it) }
+    return InlineKeyboardMarkup(rows)
 }

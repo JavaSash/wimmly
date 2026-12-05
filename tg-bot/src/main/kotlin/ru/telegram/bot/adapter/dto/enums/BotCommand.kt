@@ -25,6 +25,7 @@ enum class BotCommand(val command: String, val desc: String, val showInMenu: Boo
     ADD_INCOME("add_income", "Добавить доход"),
     ADD_EXPENSE("add_expense", "Добавить расход"),
     SEARCH_TRANSACTIONS("search_transactions", "Поиск транзакций"),
+    EDIT_TRANSACTION("edit_transaction", "Редактирование транзакции"),
     DELETE_TRANSACTION("delete_transaction", "Удаление транзакции"),
 
     // not used

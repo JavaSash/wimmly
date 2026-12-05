@@ -57,7 +57,8 @@ class ReceiverService(
         val context = chatContextRepository.getUser(chatId) ?: return
         val stepCode = context.stepCode?.let(StepCode::valueOf)
         if (menuInputHandler.handle(stepCode = stepCode, message = message, runCommand = runCommand)) return
-        if (stepCode == null || stepCode.type == StepType.INLINE_KEYBOARD_MARKUP || stepCode.type == StepType.NO_MESSAGE) return
+        if (stepCode == null || stepCode.type == StepType.NO_MESSAGE) return
+        if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP && stepCode != StepCode.EDIT_TRANSACTION) return
         applicationEventPublisher.publishEvent(
             TgReceivedMessageEvent(
                 chatId = chatId,

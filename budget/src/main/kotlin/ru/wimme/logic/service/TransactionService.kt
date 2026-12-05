@@ -73,17 +73,16 @@ class TransactionService(
     @Transactional
     fun update(id: UUID, request: TransactionRq): TransactionEntity {
         val tx = txRepo.findById(id)
+            .filter { it.userId == request.userId }
             .orElseThrow { NotFoundException("Transaction not found: $id") }
-
-        return txRepo.save(
-            tx.copy(
-                type = request.type,
-                category = request.category,
-                amount = request.amount.setScale(2),
-                comment = request.comment,
-                createdAt = request.date ?: Instant.now()
-            )
-        )
+            .apply {
+                type = request.type
+                amount = request.amount.setScale(2)
+                category = request.category
+                comment = request.comment
+                request.date?.let { createdAt = it }
+            }
+        return tx
     }
 
     fun findTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> {

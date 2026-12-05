@@ -12,13 +12,7 @@ import ru.telegram.bot.adapter.strategy.message.AbstractSendPhoto
 import ru.telegram.bot.adapter.strategy.message.common.AbstractSendMessage
 
 @Configuration
-class TelegramConfig<T : DataModel>(
-    private val botProperty: BotProperty,
-    private val sendMessages: List<AbstractSendMessage<T>>,
-    private val sendPhoto: List<AbstractSendPhoto<T>>,
-    private val callbackChooser: List<CallbackChooser>,
-    private val messageChooser: List<MessageChooser>
-) {
+class TelegramConfig<T : DataModel>(private val botProperty: BotProperty) {
 
     @Bean
     fun telegramClient(): TelegramClient {
@@ -26,22 +20,22 @@ class TelegramConfig<T : DataModel>(
     }
 
     @Bean
-    fun sendMessages(): Map<StepCode, AbstractSendMessage<T>> {
+    fun sendMessages(sendMessages: List<AbstractSendMessage<T>>): Map<StepCode, AbstractSendMessage<T>> {
         return sendMessages.associateBy { it.classStepCode() }
     }
 
     @Bean
-    fun sendPhotos(): Map<StepCode, AbstractSendPhoto<T>> {
+    fun sendPhotos(sendPhoto: List<AbstractSendPhoto<T>>): Map<StepCode, AbstractSendPhoto<T>> {
         return sendPhoto.associateBy { it.classStepCode() }
     }
 
     @Bean
-    fun telegramMessageChooser(): Map<StepCode, MessageChooser> {
+    fun telegramMessageChooser(messageChooser: List<MessageChooser>): Map<StepCode, MessageChooser> {
         return messageChooser.associateBy { it.classStepCode() }
     }
 
     @Bean
-    fun telegramCallbackChooser(): Map<StepCode, CallbackChooser> {
+    fun telegramCallbackChooser(callbackChooser: List<CallbackChooser>): Map<StepCode, CallbackChooser> {
         return callbackChooser.associateBy { it.classStepCode() }
     }
 

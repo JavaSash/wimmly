@@ -3,25 +3,20 @@ package ru.telegram.bot.adapter.service
 import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.client.TransactionClient
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
-import ru.telegram.bot.adapter.dto.budget.TransactionRq
 import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.dto.budget.TransactionSearchRq
+import ru.telegram.bot.adapter.utils.toRequest
+import java.util.UUID
 
 @Service
 class TransactionService(
     private val txClient: TransactionClient
 ) {
 
-    fun addTransaction(trxDraft: TransactionDraft): TransactionRs = txClient.addTransaction(
-        TransactionRq(
-            type = trxDraft.type!!,
-            userId = trxDraft.chatId.toString(),
-            category = trxDraft.category!!,
-            amount = trxDraft.amount!!,
-            comment = trxDraft.comment,
-            date = trxDraft.date
-        )
-    )
+    fun addTransaction(trxDraft: TransactionDraft): TransactionRs = txClient.addTransaction(trxDraft.toRequest())
+
+    fun updateTransaction(id: UUID, draft: TransactionDraft): TransactionRs =
+        txClient.updateTransaction(id, draft.toRequest())
 
     fun getTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> =
         txClient.getTransactionsWithFilters(rq)

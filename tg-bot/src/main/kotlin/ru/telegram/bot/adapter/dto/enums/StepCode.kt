@@ -43,6 +43,7 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     ENTER_SEARCH_PERIOD(StepType.SEND_MESSAGE, true),
     ASK_TRANSACTION_TYPE(StepType.INLINE_KEYBOARD_MARKUP, true),
     SHOW_TRANSACTIONS(StepType.SEND_MESSAGE, false),
+    EDIT_TRANSACTION(StepType.INLINE_KEYBOARD_MARKUP, true),
     DELETE_TRANSACTION(StepType.SEND_MESSAGE, true), // ожидаем ввода displayId транзакции
     ASK_DELETE_TRANSACTION(StepType.INLINE_KEYBOARD_MARKUP, true),
     REMOVE_TRANSACTION(StepType.NO_MESSAGE, false),
