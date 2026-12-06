@@ -19,6 +19,10 @@ class LogicContext(
 ) {
     companion object: KLogging()
 
+    fun callbackStep(data: String?): StepCode? = telegramCallbackChooser.entries.firstOrNull { (_, chooser) ->
+        chooser.callbackPrefix?.let { data?.startsWith(it) } == true
+    }?.key
+
     fun execute(chatId: Long, message: Message, stepCode: StepCode) {
         logger.info { "$$$ LogicContext.execute with params\nchat: $chatId\nmessage: $message\nstep: $stepCode" }
         telegramMessageChooser[stepCode]?.execute(chatId = chatId, message = message)

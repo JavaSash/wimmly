@@ -39,6 +39,8 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     ASK_COMMENT(StepType.INLINE_KEYBOARD_MARKUP, true),
     ENTER_COMMENT(StepType.SEND_MESSAGE, true), // ожидаем ввода комментария
     CREATE_TRANSACTION(StepType.NO_MESSAGE, false),
+    TRANSACTION_CREATED(StepType.INLINE_KEYBOARD_MARKUP, false),
+    TRANSACTION_CARD(StepType.NO_MESSAGE, true),
     SEARCH_TRANSACTIONS(StepType.INLINE_KEYBOARD_MARKUP, true),
     ENTER_SEARCH_PERIOD(StepType.SEND_MESSAGE, true),
     ASK_TRANSACTION_TYPE(StepType.INLINE_KEYBOARD_MARKUP, true),

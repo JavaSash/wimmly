@@ -66,12 +66,7 @@ class ReceiverServiceTest {
         whenever(update.callbackQuery).thenReturn(callback)
         whenever(callback.from).thenReturn(from)
         whenever(from.id).thenReturn(CHAT_ID)
-        whenever(callback.message).thenReturn(callbackMessage)
-        whenever(callbackMessage.chatId).thenReturn(CHAT_ID)
-        whenever(callbackMessage.messageId).thenReturn(42)
-        whenever(callback.data).thenReturn("YES")
         whenever(chatCtxRepo.getUser(CHAT_ID)).thenReturn(ChatContext(id = CHAT_ID, stepCode = StepCode.ASK_DELETE_TRANSACTION.name))
-        whenever(chatCtxRepo.consumeCallback(CHAT_ID, StepCode.ASK_DELETE_TRANSACTION, "42")).thenReturn(true)
         receiverService.execute(update)
 
         val eventCaptor = argumentCaptor<TgReceivedCallbackEvent>()

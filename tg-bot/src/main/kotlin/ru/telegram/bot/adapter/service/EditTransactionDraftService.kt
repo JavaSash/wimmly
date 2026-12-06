@@ -62,4 +62,22 @@ class EditTransactionDraftService(
         draftRepository.clearDialogState(chatId)
         searchRepository.clearDialogState(chatId)
     }
+
+    fun currentTransaction(chatId: Long): TransactionRs? {
+        val state = EditTransactionState.decode(contextRepository.getUser(chatId)?.flowContext.orEmpty())
+        val id = state.transactionId ?: return null
+        val draft = draftRepository.getTransactionDraft(chatId) ?: return null
+        return toTransaction(id, draft)
+    }
+
+    fun toTransaction(id: UUID, draft: TransactionDraft): TransactionRs = TransactionRs(
+        id = id,
+        displayId = requireNotNull(searchRepository.findById(requireNotNull(draft.chatId))?.trxId),
+        type = requireNotNull(draft.type),
+        userId = draft.chatId.toString(),
+        category = requireNotNull(draft.category),
+        amount = requireNotNull(draft.amount),
+        comment = draft.comment,
+        createdAt = requireNotNull(draft.date)
+    )
 }

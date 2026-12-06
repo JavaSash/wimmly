@@ -53,16 +53,17 @@ class EditTransactionMessage(
         SendMessage.builder().chatId(chatId).text("Транзакция обновлена.\n\n" + render(transaction))
             .parseMode("HTML").replyMarkup(BotMenu.keyboard(BotMenu.main.keys)).build()
 
-    override fun inlineButtons(chatId: Long, data: TransactionItem?): List<MarkupDataDto> = listOf(cancel)
+    override fun inlineButtons(chatId: Long, data: TransactionItem?): List<MarkupDataDto> =
+        if (data == null) listOf(cancel) else actions
 
-    fun render(transaction: TransactionRs): String = message(
-        TransactionItem(
+    fun render(transaction: TransactionRs): String = message(toItem(transaction))
+
+    fun toItem(transaction: TransactionRs): TransactionItem = TransactionItem(
             displayId = transaction.displayId,
             formattedDate = transaction.createdAt.formatDate(DATE_FORMAT),
             category = categoryRepository.getCategoryNames(transaction.type)[transaction.category] ?: transaction.category,
             type = if (transaction.type == INCOME) INCOME_RU else EXPENSE_RU,
             amount = transaction.amount.formatMoney(groupThousands = true),
             comment = transaction.comment?.takeIf { it.isNotBlank() }
-        )
     )
 }

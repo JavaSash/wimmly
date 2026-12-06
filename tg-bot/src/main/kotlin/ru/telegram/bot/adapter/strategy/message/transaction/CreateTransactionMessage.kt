@@ -20,18 +20,18 @@ class CreateTransactionMessage(
     private val categoryRepository: SelectCategoryRepository,
 ) : AbstractSendMessage<TransactionItem>(messageWriter) {
 
-    fun render(transaction: TransactionRs): String {
+    fun render(transaction: TransactionRs): String = message(toItem(transaction))
+
+    fun toItem(transaction: TransactionRs): TransactionItem {
         val categoryName = categoryRepository.getCategoryNames(transaction.type)[transaction.category]
-        return message(
-            TransactionItem(
-                displayId = transaction.displayId,
-                // budget stores the transaction date in createdAt.
-                formattedDate = transaction.createdAt.formatDate(DATE_FORMAT),
-                category = categoryName ?: UNKNOWN_CATEGORY,
-                type = if (transaction.type == INCOME) INCOME_RU else EXPENSE_RU,
-                amount = transaction.amount.formatMoney(groupThousands = true),
-                comment = transaction.comment?.takeIf { it.isNotBlank() },
-            )
+        return TransactionItem(
+            displayId = transaction.displayId,
+            // budget stores the transaction date in createdAt.
+            formattedDate = transaction.createdAt.formatDate(DATE_FORMAT),
+            category = categoryName ?: UNKNOWN_CATEGORY,
+            type = if (transaction.type == INCOME) INCOME_RU else EXPENSE_RU,
+            amount = transaction.amount.formatMoney(groupThousands = true),
+            comment = transaction.comment?.takeIf { it.isNotBlank() },
         )
     }
 }

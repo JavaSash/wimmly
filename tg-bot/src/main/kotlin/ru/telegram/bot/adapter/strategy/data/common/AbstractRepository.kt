@@ -11,7 +11,7 @@ abstract class AbstractRepository<T: DataModel> {
 
     protected lateinit var dslContext: DSLContext
 
-    abstract fun getData(chatId: Long): T
+    abstract fun getData(chatId: Long): T?
 
     fun isAvailableForCurrentStep(stepCode: StepCode): Boolean {
         return this.currentStepCode("Repository") == stepCode

@@ -63,6 +63,16 @@ class ChatContextRepository(private val dslContext: DSLContext) {
     fun consumeTransactionPreview(chatId: Long, token: String): Boolean =
         consumeCallback(chatId = chatId, stepCode = StepCode.TRANSACTION_BUILDER, token = token)
 
+    fun claimIdleDialog(chatId: Long): Boolean =
+        dslContext.update(CHAT_CONTEXT)
+            .set(CHAT_CONTEXT.FLOW_CONTEXT, StepCode.TRANSACTION_CARD.name)
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .and(CHAT_CONTEXT.FLOW_CONTEXT.isNull)
+            .and(CHAT_CONTEXT.STEP_CODE.isNull.or(CHAT_CONTEXT.STEP_CODE.`in`(
+                StepCode.MAIN_MENU.name, StepCode.REPORTS.name
+            )))
+            .execute() == 1
+
     fun consumeCallback(chatId: Long, stepCode: StepCode, token: String): Boolean =
         dslContext.update(CHAT_CONTEXT)
             .setNull(CHAT_CONTEXT.TEXT)

@@ -6,7 +6,6 @@ import mu.KLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
-import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.dto.EditTransactionField
 import ru.telegram.bot.adapter.dto.EditTransactionState
 import ru.telegram.bot.adapter.dto.enums.StepCode
@@ -64,12 +63,12 @@ class EditTransactionService(
     }
 
     fun handleCallback(chatId: Long, action: String) {
-        if (action == cancel.callbackData) {
+        val flow = contextRepository.getUser(chatId)?.flowContext.orEmpty()
+        val state = EditTransactionState.decode(flow)
+        if (action == cancel.callbackData && state.field == null) {
             openMenu(chatId)
             return
         }
-        val flow = contextRepository.getUser(chatId)?.flowContext.orEmpty()
-        val state = EditTransactionState.decode(flow)
         val id = state.transactionId
         val draft = draftRepository.getTransactionDraft(chatId)
         if (id == null || !isComplete(chatId, draft)) {
@@ -79,6 +78,10 @@ class EditTransactionService(
         val field = state.field
         requireNotNull(draft)
         when {
+            action == cancel.callbackData -> {
+                contextRepository.updateFlowContext(chatId, EditTransactionState(id).encode())
+                showDraft(id, draft)
+            }
             field == EditTransactionField.CATEGORY && action.startsWith(CATEGORY_PREFIX) ->
                 applyField(draft = draft, id = id, field = field, input = action.removePrefix(CATEGORY_PREFIX))
             field == EditTransactionField.COMMENT && action == clearComment.callbackData ->
@@ -130,16 +133,7 @@ class EditTransactionService(
 
     private fun showDraft(id: UUID, draft: TransactionDraft, notice: String? = null) {
         val chatId = requireNotNull(draft.chatId)
-        val transaction = TransactionRs(
-            id = id,
-            displayId = requireNotNull(searchRepository.findById(chatId)?.trxId),
-            type = requireNotNull(draft.type),
-            userId = chatId.toString(),
-            category = requireNotNull(draft.category),
-            amount = requireNotNull(draft.amount),
-            comment = draft.comment,
-            createdAt = requireNotNull(draft.date)
-        )
+        val transaction = editDraftService.toTransaction(id, draft)
         val text = listOfNotNull(notice, editMessage.render(transaction)).joinToString("\n\n")
         send(chatId = chatId, text = text, buttons = editMessage.actions, html = true)
     }

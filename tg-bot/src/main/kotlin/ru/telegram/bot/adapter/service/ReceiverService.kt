@@ -9,10 +9,8 @@ import org.telegram.telegrambots.meta.api.objects.message.Message
 import ru.telegram.bot.adapter.dto.enums.BotCommand
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
-import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
-import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 
 /**
@@ -73,14 +71,7 @@ class ReceiverService(
      */
     private fun callbackExecute(callback: CallbackQuery) {
         val chatId = callback.from.id
-        val data = callback.data
-        if (data != null && data.startsWith(TransactionBuilderAction.CALLBACK_PREFIX)) {
-            val nextStep = chatContextRepository.consumePreviewAction(chatId, data) ?: return
-            applicationEventPublisher.publishEvent(TgStepMessageEvent(chatId, nextStep))
-            return
-        }
-        val stepCode = chatContextRepository.getUser(chatId)?.stepCode?.let(StepCode::valueOf) ?: return
-        if (!chatContextRepository.acceptInlineCallback(chatId = chatId, stepCode = stepCode, callback = callback)) return
+        val stepCode = chatContextRepository.getUser(chatId)?.stepCode?.let(StepCode::valueOf) ?: StepCode.FINAL
 
         applicationEventPublisher.publishEvent(
             TgReceivedCallbackEvent(

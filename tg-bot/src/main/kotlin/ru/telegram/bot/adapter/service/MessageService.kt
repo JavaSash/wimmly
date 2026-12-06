@@ -4,6 +4,7 @@ import mu.KLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
 import org.telegram.telegrambots.meta.api.objects.InputFile
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
@@ -73,6 +74,11 @@ class MessageService(
      */
     private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
         sendResponse(chatId = chatId, response = sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
+    }
+
+    fun answerUnavailableCallback(callbackId: String) {
+        telegramClient.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackId)
+            .text("Кнопка недоступна. Завершите текущий диалог или отмените его: /menu").build())
     }
 
     fun sendResponse(chatId: Long, response: SendMessage, registerInline: Boolean = true) {

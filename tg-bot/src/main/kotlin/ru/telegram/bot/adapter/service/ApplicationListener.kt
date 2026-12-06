@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
+import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
@@ -65,7 +66,6 @@ class ApplicationListener(
         }
     }
 
-
     inner class CallbackMessage {
         /**
          * Publish [TgStepMessageEvent] if next step is available
@@ -75,12 +75,25 @@ class ApplicationListener(
         @EventListener
         fun onApplicationEvent(event: TgReceivedCallbackEvent) {
             logger.info { "$$$ ApplicationListener.CallbackMessage TgReceivedCallbackEvent: $event" }
-            val nextStepCode = when (logicContext.execute(event.chatId, event.callback, event.stepCode)) {
+            val data = event.callback.data
+            if (data != null && data.startsWith(TransactionBuilderAction.CALLBACK_PREFIX)) {
+                val next = chatContextRepository.consumePreviewAction(event.chatId, data) ?: return
+                stepMessageBean().onApplicationEvent(TgStepMessageEvent(event.chatId, next))
+                return
+            }
+            val entryStep = logicContext.callbackStep(data)
+            val step = entryStep ?: event.stepCode
+            if (entryStep == null && !chatContextRepository.acceptInlineCallback(
+                    chatId = event.chatId, stepCode = step, callback = event.callback
+                )) return
+            val nextStepCode = when (logicContext.execute(event.chatId, event.callback, step)) {
                 ExecuteStatus.FINAL -> { // Если бизнес процесс одобрил переход на новый этап
-                    stepContext.next(event.chatId, event.stepCode)
+                    stepContext.next(event.chatId, step)
                 }
-                // В эту ветку не должны попасть никогда (по логике сда идём когда несуществующую кнопку выбрали или можем вернуть этот статус в Chooser-классе
-                ExecuteStatus.NOTHING -> throw IllegalStateException("Не поддерживается")
+                ExecuteStatus.NOTHING -> {
+                    messageService.answerUnavailableCallback(event.callback.id)
+                    null
+                }
             }
             if (nextStepCode != null) {
                 // редирект на событие TelegramStepMessageEvent
