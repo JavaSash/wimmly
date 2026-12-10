@@ -4,13 +4,14 @@
 /start - Запустить бота
 /menu - Открыть меню
 /info - Общая информация
-/commands - Список команд
+/commands - Быстрые команды
 /help - Как пользоваться
 
 💰 <b>Транзакции</b>
 /add_income - Добавить доход
 /add_expense - Добавить расход
-/search_transactions - Поиск транзакций
+/search_transactions - Найти транзакцию
+/edit_transaction - Изменить транзакцию
 /delete_transaction - Удалить транзакцию
 
 📊 <b>Отчёты</b>

@@ -2,7 +2,7 @@
 Adapter for Telegram API
 
 1. Receive messages from Tg
-2. Convert them into internal events/commands
+2. Convert them into internal events /commands
 3. Send to backend (REST API, events)
 4. Receive responses from back and send it to Tg
 

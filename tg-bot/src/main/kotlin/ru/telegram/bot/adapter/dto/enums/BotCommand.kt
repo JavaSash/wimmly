@@ -11,22 +11,22 @@ enum class BotCommand(val command: String, val desc: String, val showInMenu: Boo
     START("start", "Запустить бота"),
     MENU("menu", "Открыть меню"),
     HELP("help", "Как пользоваться"),
-    INFO("info", "Общая информация"),
-    COMMANDS("commands", "Список команд"),
+    INFO("info", "Общая информация", showInMenu = false),
+    COMMANDS("commands", "Список команд", showInMenu = false),
 
     //Report
-    BALANCE("balance", "Текущий баланс"),
-    REPORT_TODAY("report_today", "Баланс на сегодня"),
-    REPORT_WEEK("report_week", "Баланс за неделю"),
-    REPORT_MONTH("report_month", "Баланс за месяц"),
-    REPORT_YEAR("report_year", "Баланс за год"),
+    BALANCE("balance", "Текущий баланс", showInMenu = false),
+    REPORT_TODAY("report_today", "Баланс на сегодня", showInMenu = false),
+    REPORT_WEEK("report_week", "Баланс за неделю", showInMenu = false),
+    REPORT_MONTH("report_month", "Баланс за месяц", showInMenu = false),
+    REPORT_YEAR("report_year", "Баланс за год", showInMenu = false),
 
     // Transaction
-    ADD_INCOME("add_income", "Добавить доход"),
-    ADD_EXPENSE("add_expense", "Добавить расход"),
-    SEARCH_TRANSACTIONS("search_transactions", "Поиск транзакций"),
-    EDIT_TRANSACTION("edit_transaction", "Редактирование транзакции"),
-    DELETE_TRANSACTION("delete_transaction", "Удаление транзакции"),
+    ADD_INCOME("add_income", "Добавить доход", showInMenu = false),
+    ADD_EXPENSE("add_expense", "Добавить расход", showInMenu = false),
+    SEARCH_TRANSACTIONS("search_transactions", "Поиск транзакций", showInMenu = false),
+    EDIT_TRANSACTION("edit_transaction", "Редактирование транзакции", showInMenu = false),
+    DELETE_TRANSACTION("delete_transaction", "Удаление транзакции", showInMenu = false),
 
     // not used
     ACCESS("access", "Проверить доступ", showInMenu = false),

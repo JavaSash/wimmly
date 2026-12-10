@@ -21,10 +21,3 @@
 <#else>
     📉 Расходы: <b>${data.expense!''}</b>
 </#if>
-
-━━━━━━━━━━━━━━━━━
-/balance - Показать общий баланс
-/add_income - Добавить доход
-/add_expense - Добавить расход
-/search_transactions - новый поиск
-/delete_transaction - удалить транзакцию
