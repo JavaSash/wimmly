@@ -14,6 +14,13 @@ class MenuStateService(
     private val searchContextRepository: SearchContextRepository
 ) {
     @Transactional
+    fun resetToMainMenu(chatId: Long, currentStep: StepCode, token: String) {
+        if (chatContextRepository.advanceCallbackStep(chatId, currentStep, token, StepCode.MAIN_MENU, null)) {
+            resetToMainMenu(chatId)
+        }
+    }
+
+    @Transactional
     fun resetToMainMenu(chatId: Long) {
         chatContextRepository.clearDialogState(chatId)
         transactionDraftRepository.clearDialogState(chatId)

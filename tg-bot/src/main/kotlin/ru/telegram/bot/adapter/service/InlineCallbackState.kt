@@ -14,7 +14,11 @@ class InlineCallbackState(private val chatContextRepository: ChatContextReposito
 
     @EventListener
     fun rememberInlineMessage(event: TgInlineMessageSentEvent) {
-        chatContextRepository.updateText(event.chatId, event.messageId.toString())
+        if (event.searchToken != null) {
+            chatContextRepository.replaceCallbackToken(event.chatId, StepCode.SEARCH_RESULTS, null, event.searchToken)
+        } else {
+            chatContextRepository.updateText(event.chatId, event.messageId.toString())
+        }
     }
 }
 
@@ -23,6 +27,7 @@ internal fun ChatContextRepository.acceptInlineCallback(
     stepCode: StepCode,
     callback: CallbackQuery
 ): Boolean = when {
+    stepCode == StepCode.SEARCH_RESULTS -> false
     stepCode == StepCode.TRANSACTION_BUILDER -> false // Превью проверяется по своему токену.
     stepCode.type == StepType.INLINE_KEYBOARD_MARKUP -> consumeInlineMessage(chatId, stepCode, callback)
     else -> stepCode == StepCode.BUTTON_RESPONSE || stepCode == StepCode.PHOTO_BUTTON

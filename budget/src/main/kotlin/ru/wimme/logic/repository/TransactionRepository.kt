@@ -1,6 +1,7 @@
 package ru.wimme.logic.repository
 
 import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
@@ -16,6 +17,25 @@ interface TransactionRepository: JpaRepository<TransactionEntity, UUID> {
     fun findAllByUserId(userId: String): List<TransactionEntity>
 
     fun findAllByUserIdAndCreatedAtBetween(userId: String, from: Instant, to: Instant): List<TransactionEntity>
+
+    @Query(
+        """
+        SELECT t FROM TransactionEntity t
+        WHERE t.userId = :userId
+          AND (:type IS NULL OR t.type = :type)
+          AND (:category IS NULL OR t.category = :category)
+          AND (CAST(:from AS Instant) IS NULL OR t.createdAt >= :from)
+          AND (CAST(:toExclusive AS Instant) IS NULL OR t.createdAt < :toExclusive)
+        """
+    )
+    fun findSliceByFilters(
+        userId: String,
+        type: TransactionType?,
+        category: String?,
+        from: Instant?,
+        toExclusive: Instant?,
+        pageable: Pageable
+    ): Slice<TransactionEntity>
 
     @Query(
         """

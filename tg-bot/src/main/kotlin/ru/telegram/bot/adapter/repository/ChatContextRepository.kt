@@ -74,10 +74,22 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .execute() == 1
 
     fun consumeCallback(chatId: Long, stepCode: StepCode, token: String): Boolean =
+        replaceCallbackToken(chatId, stepCode, token, null)
+
+    fun replaceCallbackToken(chatId: Long, stepCode: StepCode, expected: String?, replacement: String?): Boolean =
         dslContext.update(CHAT_CONTEXT)
-            .setNull(CHAT_CONTEXT.TEXT)
+            .set(CHAT_CONTEXT.TEXT, replacement)
             .where(CHAT_CONTEXT.ID.eq(chatId))
             .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
+            .and(if (expected == null) CHAT_CONTEXT.TEXT.isNull else CHAT_CONTEXT.TEXT.eq(expected))
+            .execute() == 1
+
+    fun advanceCallbackStep(chatId: Long, currentStep: StepCode, token: String, nextStep: StepCode, nextToken: String?): Boolean =
+        dslContext.update(CHAT_CONTEXT)
+            .set(CHAT_CONTEXT.STEP_CODE, nextStep.name)
+            .set(CHAT_CONTEXT.TEXT, nextToken)
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .and(CHAT_CONTEXT.STEP_CODE.eq(currentStep.name))
             .and(CHAT_CONTEXT.TEXT.eq(token))
             .execute() == 1
 

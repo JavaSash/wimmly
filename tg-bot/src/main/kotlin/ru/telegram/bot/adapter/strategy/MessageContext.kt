@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.MessageModelDto
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.strategy.data.common.AbstractRepository
+import ru.telegram.bot.adapter.strategy.data.common.PagedRepository
 import ru.telegram.bot.adapter.strategy.dto.DataModel
 import ru.telegram.bot.adapter.strategy.message.common.AbstractSendMessage
 import ru.telegram.bot.adapter.strategy.message.AbstractSendPhoto
@@ -17,11 +18,14 @@ class MessageContext<T : DataModel>(
     /**
      * Form message from Data Repository
      */
-    fun getMessage(chatId: Long, stepCode: StepCode): MessageModelDto? {
+    fun getMessage(chatId: Long, stepCode: StepCode): MessageModelDto? =
+        getMessage(chatId, stepCode, page = null)
+
+    fun getMessage(chatId: Long, stepCode: StepCode, page: Int?): MessageModelDto? {
         return sendMessages[stepCode]
             ?.takeIf { it.isPermitted(chatId) }
             ?.let {
-                val data = getData(chatId, stepCode)
+                val data = getData(chatId, stepCode, page)
                 MessageModelDto(
                     message = it.message(data),
                     inlineButtons = it.inlineButtons(chatId, data),
@@ -46,7 +50,10 @@ class MessageContext<T : DataModel>(
     /**
      * Get T: DataModel from DataRepository: AbstractRepository
      */
-    private fun getData(chatId: Long, stepCode: StepCode): T? {
-        return abstractRepository.firstOrNull { it.isAvailableForCurrentStep(stepCode) }?.getData(chatId)
+    private fun getData(chatId: Long, stepCode: StepCode, page: Int? = null): T? {
+        val repository = abstractRepository.firstOrNull { it.isAvailableForCurrentStep(stepCode) } ?: return null
+        if (page == null) return repository.getData(chatId)
+        check(repository is PagedRepository<T>) { "Pagination is unavailable for step $stepCode" }
+        return repository.getPage(chatId, page)
     }
 }

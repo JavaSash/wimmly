@@ -65,22 +65,23 @@ class ShowTransactionsRepository(
         }
         logger.debug { "$$$ [ShowTransactionsRepository] found transactions from budget: $transactions" }
 
+        return ShowTransactionsDto(toItems(transactions), flow)
+    }
+
+    internal fun toItems(transactions: List<TransactionRs>): List<TransactionItem> {
         val categoryNamesByType = transactions.map { it.type }.distinct()
             .associateWith(categoryRepository::getCategoryNames)
 
-        return ShowTransactionsDto(
-            flow = flow,
-            transactions = transactions.map { tx ->
-                TransactionItem(
-                    displayId = tx.displayId,
-                    formattedDate = tx.createdAt.formatDate(DATE_FORMAT),
-                    category = categoryNamesByType.getValue(tx.type)[tx.category] ?: UNKNOWN_CATEGORY,
-                    type = tx.type,
-                    amount = tx.amount.formatMoney(),
-                    comment = tx.comment
-                )
-            }
-        ).also { logger.debug { "$$$ [ShowTransactionsRepository] form ShowTransactionsDto: $it" } }
+        return transactions.map { tx ->
+            TransactionItem(
+                displayId = tx.displayId,
+                formattedDate = tx.createdAt.formatDate(DATE_FORMAT),
+                category = categoryNamesByType.getValue(tx.type)[tx.category] ?: UNKNOWN_CATEGORY,
+                type = tx.type,
+                amount = tx.amount.formatMoney(),
+                comment = tx.comment
+            )
+        }
     }
 
 }

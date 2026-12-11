@@ -2,6 +2,7 @@ package ru.wimme.logic.service
 
 import mu.KLogging
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -10,6 +11,7 @@ import ru.wimme.logic.model.entity.TransactionEntity
 import ru.wimme.logic.model.report.Balance
 import ru.wimme.logic.model.transaction.TransactionRq
 import ru.wimme.logic.model.transaction.TransactionRs
+import ru.wimme.logic.model.transaction.TransactionSearchPage
 import ru.wimme.logic.model.transaction.TransactionSearchRq
 import ru.wimme.logic.repository.TransactionRepository
 import java.time.Instant
@@ -92,6 +94,18 @@ class TransactionService(
         } ?: searchTransactions(rq)
 
         return matches.map { TransactionRs.fromEntity(it) }
+    }
+
+    fun findTransactionPage(filters: TransactionSearchRq, pageable: Pageable): TransactionSearchPage {
+        val slice = txRepo.findSliceByFilters(
+            userId = filters.userId,
+            type = filters.type,
+            category = filters.category,
+            from = filters.from,
+            toExclusive = filters.toExclusive,
+            pageable = PageRequest.of(pageable.pageNumber, pageable.pageSize, Sort.by("displayId", "id"))
+        )
+        return TransactionSearchPage(slice.content.map { TransactionRs.fromEntity(it) }, slice.hasNext())
     }
 
     fun isExist(userId: Long, displayId: Long): Boolean =

@@ -20,3 +20,5 @@ data class TransactionSearchRq(
     val from: Instant? = null,
     val toExclusive: Instant? = null
 )
+
+data class TransactionSearchPage(val items: List<TransactionRs>, val hasNext: Boolean)

@@ -1,18 +1,24 @@
 package ru.telegram.bot.adapter.service
 
 import mu.KLogging
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
+import ru.telegram.bot.adapter.dto.enums.StepCode
+import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
+import ru.telegram.bot.adapter.event.InlineScreenCallback
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
+import ru.telegram.bot.adapter.event.TgSearchResultsActionEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.strategy.LogicContext
 import ru.telegram.bot.adapter.strategy.StepContext
+import java.util.UUID
 
 /**
  * Центральный оркестратор адаптера
@@ -50,6 +56,9 @@ class ApplicationListener(
     }
 
     inner class StepMessage {
+        @Autowired
+        private lateinit var menuStateService: MenuStateService
+
         /**
          * Single point for change user dialogue step
          * Send msg to tg-bot
@@ -58,11 +67,30 @@ class ApplicationListener(
          */
         @EventListener
         fun onApplicationEvent(event: TgStepMessageEvent) {
+            val source = event.source
+            if (source != null) {
+                deliverTransition(source, event.stepCode)
+                return
+            }
+
             logger.info { "$$$ ApplicationListener.StepMessage TgStepMessageEvent data: \nchantId: ${event.chatId}\n stepCode:${event.stepCode}" }
             // Обновляем шаг в бд (тут, а не в Step\Chooser классах)
             chatContextRepository.updateUserStep(event.chatId, event.stepCode)
             // Отправляем сообщение в бота (и формируем)
             messageService.sendMessageToBot(event.chatId, event.stepCode)
+        }
+
+        private fun deliverTransition(source: InlineScreenCallback, nextStep: StepCode) {
+            require(nextStep == StepCode.MAIN_MENU || nextStep.type == StepType.INLINE_KEYBOARD_MARKUP)
+
+            withInlineScreen(source) { pending ->
+                val messageId = messageService.deliverStepScreen(source.chatId, nextStep)
+                if (nextStep == StepCode.MAIN_MENU) {
+                    menuStateService.resetToMainMenu(source.chatId, source.step, pending)
+                } else {
+                    chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, messageId.toString())
+                }
+            }
         }
     }
 
@@ -106,6 +134,42 @@ class ApplicationListener(
             }
         }
     }
+
+    inner class SearchResultsAction {
+
+        @EventListener
+        fun onApplicationEvent(event: TgSearchResultsActionEvent) {
+            val source = event.source
+            withInlineScreen(source) { pending ->
+                val delivered = messageService.deliverSearchPage(source.chatId, event.page, source.messageId)
+                val token = checkNotNull(delivered.searchToken)
+                chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, token)
+            }
+        }
+    }
+
+    private fun withInlineScreen(source: InlineScreenCallback, deliver: (String) -> Unit) {
+        val pending = "pending:${UUID.randomUUID()}"
+        if (!chatContextRepository.replaceCallbackToken(source.chatId, source.step, source.token, pending)) {
+            messageService.answerUnavailableCallback(source.callbackId)
+            return
+        }
+
+        val notice = try {
+            deliver(pending)
+            null
+        } catch (error: Exception) {
+            val restored = chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
+            logger.warn(error) { "Could not deliver inline screen for chat ${source.chatId}" }
+            if (restored) "Не удалось обновить экран. Попробуйте ещё раз"
+            else "Не удалось обновить экран. Вернитесь в главное меню через /menu"
+        }
+        messageService.answerCallback(source.callbackId, notice)
+    }
+
+    @Bean
+    @Lazy
+    fun searchResultsActionBean(): SearchResultsAction = SearchResultsAction()
 
     /**
      * Бин поступления сообщения от пользователя

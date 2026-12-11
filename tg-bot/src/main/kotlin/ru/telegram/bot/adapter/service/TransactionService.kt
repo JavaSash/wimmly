@@ -1,12 +1,13 @@
 package ru.telegram.bot.adapter.service
 
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.client.TransactionClient
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
 import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.dto.budget.TransactionSearchRq
 import ru.telegram.bot.adapter.utils.toRequest
-import java.util.UUID
+import java.util.*
 
 @Service
 class TransactionService(
@@ -17,6 +18,9 @@ class TransactionService(
 
     fun updateTransaction(id: UUID, draft: TransactionDraft): TransactionRs =
         txClient.updateTransaction(id, draft.toRequest())
+
+    fun getTransactionPage(filters: TransactionSearchRq, pageable: Pageable) =
+        txClient.getTransactionPage(filters, pageable)
 
     fun getTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> =
         txClient.getTransactionsWithFilters(rq)

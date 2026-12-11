@@ -4,6 +4,10 @@ import mu.KLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException
+import ru.telegram.bot.adapter.dto.MessageModelDto
+import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
 import org.telegram.telegrambots.meta.api.objects.InputFile
@@ -31,7 +35,7 @@ import ru.telegram.bot.adapter.strategy.dto.DataModel
  */
 @Service
 class MessageService(
-    private val telegramClient: TelegramClient, // отправщик сообщения. В статье через TelegramSender
+    private val telegramClient: TelegramClient, // отправщик сообщения
     private val messageContext: MessageContext<DataModel>, // Формирование текстовок сообщения
     private val applicationEventPublisher: ApplicationEventPublisher,
     private val stepContext: StepContext // Выбор следующего этапа
@@ -73,7 +77,56 @@ class MessageService(
      * На шаге [StepCode.TRANSACTION_BUILDER] актуальность определяется токеном превью.
      */
     private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
-        sendResponse(chatId = chatId, response = sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
+        if (stepCode == StepCode.SEARCH_RESULTS) {
+            applicationEventPublisher.publishEvent(deliverSearchPage(chatId, page = 0))
+            return
+        }
+        sendResponse(chatId, sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
+    }
+
+    fun answerCallback(callbackId: String, text: String? = null) {
+        telegramClient.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackId).text(text).build())
+    }
+
+    internal fun deliverStepScreen(chatId: Long, stepCode: StepCode): Int =
+        checkNotNull(telegramClient.execute(sendMessage(chatId, stepCode))?.messageId)
+
+    internal fun deliverSearchPage(chatId: Long, page: Int, previousMessageId: Int? = null): TgInlineMessageSentEvent {
+        val message = checkNotNull(messageContext.getMessage(chatId, StepCode.SEARCH_RESULTS, page))
+        val callback = checkNotNull(SearchPageCallbackCodec.parse(message.inlineButtons.firstOrNull()?.callbackData))
+        val messageId = if (previousMessageId == null) {
+            checkNotNull(telegramClient.execute(sendMessage(chatId, StepCode.SEARCH_RESULTS, message))?.messageId)
+        } else {
+            replaceInlineMessage(chatId, previousMessageId, message)
+        }
+        return TgInlineMessageSentEvent(chatId, messageId, SearchPageCallbackCodec.token(callback, messageId))
+    }
+
+    private fun replaceInlineMessage(chatId: Long, messageId: Int, message: MessageModelDto): Int {
+        val keyboard = message.inlineButtons.getInlineKeyboardMarkup()
+        val edit = EditMessageText.builder()
+            .chatId(chatId)
+            .messageId(messageId)
+            .text(message.message)
+            .parseMode("HTML")
+            .replyMarkup(keyboard)
+            .build()
+
+        try {
+            telegramClient.execute(edit)
+            return messageId
+        } catch (error: TelegramApiRequestException) {
+            if (error.errorCode != 400 && error.errorCode != 403) throw error
+            logger.debug(error) { "Could not edit message $messageId in chat $chatId" }
+        }
+
+        val response = SendMessage.builder()
+            .chatId(chatId)
+            .text(message.message)
+            .parseMode("HTML")
+            .replyMarkup(keyboard)
+            .build()
+        return checkNotNull(telegramClient.execute(response)?.messageId)
     }
 
     fun answerUnavailableCallback(callbackId: String) {
@@ -108,9 +161,10 @@ class MessageService(
      * Собирает текстовый ответ. Приоритет имеют inline-кнопки, затем reply-кнопки
      * из модели сообщения и клавиатура меню для шага. Если кнопок нет, скрывает reply-клавиатуру.
      */
-    private fun sendMessage(chatId: Long, stepCode: StepCode): SendMessage {
-        val message = messageContext.getMessage(chatId, stepCode)
-            ?: throw IllegalStateException("message is null")
+    private fun sendMessage(chatId: Long, stepCode: StepCode): SendMessage =
+        sendMessage(chatId, stepCode, checkNotNull(messageContext.getMessage(chatId, stepCode)) { "message is null" })
+
+    private fun sendMessage(chatId: Long, stepCode: StepCode, message: MessageModelDto): SendMessage {
         val markup = message.inlineButtons.getInlineKeyboardMarkup()
             .takeIf { it.keyboard.isNotEmpty() }
             ?: message.replyButtons.takeIf { it.isNotEmpty() }?.getReplyMarkup()

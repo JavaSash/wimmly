@@ -1,9 +1,9 @@
 package ru.wimme.logic.api
 
+import org.springframework.data.domain.Pageable
+import org.springframework.data.web.PageableDefault
 import org.springframework.web.bind.annotation.*
-import ru.wimme.logic.model.transaction.TransactionRq
-import ru.wimme.logic.model.transaction.TransactionRs
-import ru.wimme.logic.model.transaction.TransactionSearchRq
+import ru.wimme.logic.model.transaction.*
 import ru.wimme.logic.service.TransactionService
 import java.util.*
 
@@ -40,6 +40,12 @@ class TransactionApi(
     @PostMapping("/search")
     fun getTransactionsWithFilters(@RequestBody rq: TransactionSearchRq): List<TransactionRs> =
         transactionService.findTransactionsWithFilters(rq)
+
+    @PostMapping("/search/page")
+    fun getTransactionPage(
+        @RequestBody filters: TransactionSearchRq,
+        @PageableDefault(size = 7) pageable: Pageable
+    ): TransactionSearchPage = transactionService.findTransactionPage(filters, pageable)
 
     @GetMapping("/exist/user/{userId}/{displayId}")
     fun isTransactionExist(@PathVariable userId: Long, @PathVariable displayId: Long): Boolean =

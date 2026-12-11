@@ -12,7 +12,7 @@ import ru.telegram.bot.adapter.strategy.logic.common.CallbackChooser
 @Component
 class SearchTransactionsChooser(
     private val searchContextRepository: SearchContextRepository,
-    private val publisher: ApplicationEventPublisher
+    private val publisher: ApplicationEventPublisher // TODO нарушение архитектуры?
 ) : CallbackChooser {
 
     override fun execute(chatId: Long, callbackQuery: CallbackQuery): ExecuteStatus {
