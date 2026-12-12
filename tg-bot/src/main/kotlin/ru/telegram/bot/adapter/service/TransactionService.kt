@@ -34,7 +34,7 @@ class TransactionService(
                 limit = 1, // stub, not used in search
                 displayId = displayId
             )
-        ).firstOrNull()
+        ).firstOrNull { it.userId == chatId.toString() && it.displayId == displayId }
 
     fun removeTransaction(chatId: Long, trxId: Long) = txClient.deleteByDisplayId(userId = chatId, displayId = trxId)
 }

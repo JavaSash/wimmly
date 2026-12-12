@@ -26,14 +26,14 @@ class SearchResultsChooser(private val publisher: ApplicationEventPublisher) : C
         val callback = SearchPageCallbackCodec.parse(callbackQuery.data) ?: return ExecuteStatus.NOTHING
         if (callback.action == SearchPageAction.PREV && callback.page == 0) return ExecuteStatus.NOTHING
         if (callback.action == SearchPageAction.NEXT && callback.page == Int.MAX_VALUE) return ExecuteStatus.NOTHING
-        if (callback.displayId != null &&
-            !callbackQuery.hasInlineButton()
-        ) return ExecuteStatus.NOTHING
-
         val step = when (callback.action) {
             SearchPageAction.RETURN, SearchPageAction.EDIT, SearchPageAction.DELETE -> StepCode.SEARCH_RESULT_CARD
             else -> StepCode.SEARCH_RESULTS
         }
+        if ((step == StepCode.SEARCH_RESULT_CARD || callback.action == SearchPageAction.OPEN) && !callbackQuery.hasInlineButton()) {
+            return ExecuteStatus.NOTHING
+        }
+
         val screen = callbackQuery.inlineScreen(chatId, step) { SearchPageCallbackCodec.token(callback, it) }
             ?: return ExecuteStatus.NOTHING
         val event: Any = when (callback.action) {

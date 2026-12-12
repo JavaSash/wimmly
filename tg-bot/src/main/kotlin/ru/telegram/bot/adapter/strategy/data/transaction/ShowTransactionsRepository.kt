@@ -70,7 +70,6 @@ class ShowTransactionsRepository(
 
     fun findOwnedTransaction(chatId: Long, displayId: Long): TransactionRs? =
         transactionService.getUserTransactionByDisplayId(chatId, displayId)
-            ?.takeIf { it.userId == chatId.toString() && it.displayId == displayId }
 
     internal fun toItems(transactions: List<TransactionRs>): List<TransactionItem> {
         val categoryNamesByType = transactions.map { it.type }.distinct()

@@ -40,7 +40,6 @@ class EditTransactionService(
 
     internal fun prepareSearchEdit(chatId: Long, displayId: Long): PreparedSearchEdit? =
         transactionService.getUserTransactionByDisplayId(chatId, displayId)
-            ?.takeIf { it.userId == chatId.toString() && it.displayId == displayId }
             ?.let { PreparedSearchEdit(it, editMessage.toItem(it)) }
 
     internal fun startSearchEdit(
