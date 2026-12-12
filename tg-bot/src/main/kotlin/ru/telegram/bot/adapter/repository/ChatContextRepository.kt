@@ -84,14 +84,18 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .and(if (expected == null) CHAT_CONTEXT.TEXT.isNull else CHAT_CONTEXT.TEXT.eq(expected))
             .execute() == 1
 
-    fun advanceCallbackStep(chatId: Long, currentStep: StepCode, token: String, nextStep: StepCode, nextToken: String?): Boolean =
-        dslContext.update(CHAT_CONTEXT)
+    fun advanceCallbackStep(
+        chatId: Long, currentStep: StepCode, token: String, nextStep: StepCode, nextToken: String?, nextFlow: String? = null
+    ): Boolean {
+        val update = dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.STEP_CODE, nextStep.name)
             .set(CHAT_CONTEXT.TEXT, nextToken)
-            .where(CHAT_CONTEXT.ID.eq(chatId))
+        if (nextFlow != null) update.set(CHAT_CONTEXT.FLOW_CONTEXT, nextFlow)
+        return update.where(CHAT_CONTEXT.ID.eq(chatId))
             .and(CHAT_CONTEXT.STEP_CODE.eq(currentStep.name))
             .and(CHAT_CONTEXT.TEXT.eq(token))
             .execute() == 1
+    }
 
     fun updateReservedFlow(chatId: Long, stepCode: StepCode, token: String, flow: String): Boolean =
         dslContext.update(CHAT_CONTEXT)

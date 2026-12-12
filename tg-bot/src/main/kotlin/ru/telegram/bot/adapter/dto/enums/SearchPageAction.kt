@@ -6,6 +6,7 @@ internal enum class SearchPageAction {
     FILTERS,
     OPEN,
     EDIT,
+    DELETE,
     RETURN,
     MENU
 }

@@ -10,6 +10,7 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.event.TgSearchResultsActionEvent
 import ru.telegram.bot.adapter.event.TgOpenSearchCardEvent
 import ru.telegram.bot.adapter.event.TgEditSearchCardEvent
+import ru.telegram.bot.adapter.event.TgDeleteSearchCardEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.strategy.logic.common.CallbackChooser
 import ru.telegram.bot.adapter.strategy.logic.common.hasInlineButton
@@ -25,12 +26,12 @@ class SearchResultsChooser(private val publisher: ApplicationEventPublisher) : C
         val callback = SearchPageCallbackCodec.parse(callbackQuery.data) ?: return ExecuteStatus.NOTHING
         if (callback.action == SearchPageAction.PREV && callback.page == 0) return ExecuteStatus.NOTHING
         if (callback.action == SearchPageAction.NEXT && callback.page == Int.MAX_VALUE) return ExecuteStatus.NOTHING
-        if ((callback.action == SearchPageAction.EDIT || callback.action == SearchPageAction.OPEN) &&
+        if (callback.displayId != null &&
             !callbackQuery.hasInlineButton()
         ) return ExecuteStatus.NOTHING
 
         val step = when (callback.action) {
-            SearchPageAction.RETURN, SearchPageAction.EDIT -> StepCode.SEARCH_RESULT_CARD
+            SearchPageAction.RETURN, SearchPageAction.EDIT, SearchPageAction.DELETE -> StepCode.SEARCH_RESULT_CARD
             else -> StepCode.SEARCH_RESULTS
         }
         val screen = callbackQuery.inlineScreen(chatId, step) { SearchPageCallbackCodec.token(callback, it) }
@@ -41,6 +42,7 @@ class SearchResultsChooser(private val publisher: ApplicationEventPublisher) : C
             SearchPageAction.PREV -> TgSearchResultsActionEvent(screen, SearchTransition.PAGE, callback.page - 1)
             SearchPageAction.OPEN -> TgOpenSearchCardEvent(screen, callback.page, checkNotNull(callback.displayId))
             SearchPageAction.EDIT -> TgEditSearchCardEvent(screen, callback.page, checkNotNull(callback.displayId))
+            SearchPageAction.DELETE -> TgDeleteSearchCardEvent(screen, callback.page, checkNotNull(callback.displayId))
             SearchPageAction.RETURN -> TgSearchResultsActionEvent(screen, SearchTransition.RETURN_FROM_CARD, callback.page)
             SearchPageAction.NEXT -> TgSearchResultsActionEvent(screen, SearchTransition.PAGE, callback.page + 1)
         }

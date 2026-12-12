@@ -12,6 +12,8 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.InlineScreenCallback
+import ru.telegram.bot.adapter.event.TgConfirmSearchDeleteEvent
+import ru.telegram.bot.adapter.event.TgDeleteSearchCardEvent
 import ru.telegram.bot.adapter.event.TgEditSearchCardEvent
 import ru.telegram.bot.adapter.event.TgOpenSearchCardEvent
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
@@ -104,6 +106,9 @@ class ApplicationListener(
         @Autowired
         private lateinit var editService: EditTransactionService
 
+        @Autowired
+        private lateinit var searchDeletion: SearchCardDeletionService
+
         /**
          * Publish [TgStepMessageEvent] if next step is available
          * @param event consumes data from [ReceiverService]
@@ -169,6 +174,37 @@ class ApplicationListener(
                     ?: return@withSearchTransition false
                 val delivered = messageService.deliverSearchPage(source.chatId, page)
                 editService.finishSearchEdit(source.chatId, source.step, nextStep, pending, delivered.token)
+            }
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgDeleteSearchCardEvent) {
+            val source = event.source
+            withSearchTransition(source, SearchTransition.DELETE_CARD) { nextStep, pending ->
+                val flow = searchDeletion.prepareConfirmation(source.chatId, event.page, event.displayId)
+                val messageId = messageService.deliverStepScreen(source.chatId, nextStep)
+                chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, messageId.toString(), flow)
+            }
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgConfirmSearchDeleteEvent) {
+            val source = event.source
+            val action = if (event.confirmed) SearchTransition.RETURN_FROM_DELETE else SearchTransition.CANCEL_DELETE
+            withSearchTransition(source, action) { nextStep, pending ->
+                val result = searchDeletion.prepareReturn(source.chatId, pending, event.confirmed)
+                    ?: return@withSearchTransition false
+                val card = result.card
+                val target = if (card != null || event.confirmed) nextStep
+                    else stepContext.next(source.step, SearchTransition.RETURN_FROM_DELETE) ?: return@withSearchTransition false
+                val delivered = if (card != null) {
+                    messageService.deliverSearchCard(source.chatId, previousMessageId = null, card = card)
+                } else {
+                    messageService.deliverSearchPage(source.chatId, result.page)
+                }
+                chatContextRepository.advanceCallbackStep(
+                    source.chatId, source.step, pending, target, delivered.token, StepCode.SEARCH_TRANSACTIONS.name
+                )
             }
         }
     }

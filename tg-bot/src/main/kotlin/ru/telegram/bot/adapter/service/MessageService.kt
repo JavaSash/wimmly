@@ -101,7 +101,7 @@ class MessageService(
         return deliverSearchScreen(chatId, step, message, previousMessageId)
     }
 
-    internal fun deliverSearchCard(chatId: Long, previousMessageId: Int, card: SearchResultCardDto): DeliveredSearchScreen {
+    internal fun deliverSearchCard(chatId: Long, previousMessageId: Int?, card: SearchResultCardDto): DeliveredSearchScreen {
         val step = StepCode.SEARCH_RESULT_CARD
         val message = checkNotNull(messageContext.getMessage(chatId, step, card))
         return deliverSearchScreen(chatId, step, message, previousMessageId)

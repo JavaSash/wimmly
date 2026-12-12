@@ -11,6 +11,7 @@ internal class SearchResultCardStep : SearchStep {
     override fun getNextStep(action: SearchTransition): StepCode? = when (action) {
         SearchTransition.RETURN_FROM_CARD -> StepCode.SEARCH_RESULTS
         SearchTransition.EDIT_CARD -> StepCode.EDIT_TRANSACTION
+        SearchTransition.DELETE_CARD -> StepCode.ASK_DELETE_TRANSACTION
         else -> null
     }
 }

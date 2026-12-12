@@ -22,9 +22,11 @@ class SearchResultCardMessage(
         val card = checkNotNull(data)
         val callback = SearchPageCallback(card.version, card.page, SearchPageAction.RETURN)
         val edit = SearchPageCallback(card.version, card.page, SearchPageAction.EDIT, card.transaction.displayId)
+        val delete = SearchPageCallback(card.version, card.page, SearchPageAction.DELETE, card.transaction.displayId)
         return listOf(
-            MarkupDataDto(text = "К результатам", callbackData = SearchPageCallbackCodec.encode(callback)),
-            MarkupDataDto(text = "Редактировать", callbackData = SearchPageCallbackCodec.encode(edit))
+            MarkupDataDto(rowPos = 1, text = "К результатам", callbackData = SearchPageCallbackCodec.encode(callback)),
+            MarkupDataDto(text = "Редактировать", callbackData = SearchPageCallbackCodec.encode(edit)),
+            MarkupDataDto(text = "Удалить", callbackData = SearchPageCallbackCodec.encode(delete))
         )
     }
 }

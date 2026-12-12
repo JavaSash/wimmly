@@ -6,5 +6,8 @@ enum class SearchTransition {
     OPEN_CARD,
     RETURN_FROM_CARD,
     EDIT_CARD,
-    RETURN_FROM_EDIT
+    RETURN_FROM_EDIT,
+    DELETE_CARD,
+    CANCEL_DELETE,
+    RETURN_FROM_DELETE
 }
