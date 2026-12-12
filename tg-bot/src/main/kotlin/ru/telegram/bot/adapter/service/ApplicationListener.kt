@@ -11,6 +11,7 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.InlineScreenCallback
+import ru.telegram.bot.adapter.event.TgOpenSearchCardEvent
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
 import ru.telegram.bot.adapter.event.TgSearchResultsActionEvent
@@ -18,6 +19,8 @@ import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.strategy.LogicContext
 import ru.telegram.bot.adapter.strategy.StepContext
+import ru.telegram.bot.adapter.strategy.data.transaction.ShowTransactionsRepository
+import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
 import java.util.UUID
 
 /**
@@ -90,6 +93,7 @@ class ApplicationListener(
                 } else {
                     chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, messageId.toString())
                 }
+                null
             }
         }
     }
@@ -135,20 +139,41 @@ class ApplicationListener(
         }
     }
 
-    inner class SearchResultsAction {
+    inner class SearchScreenHandler(private val transactions: ShowTransactionsRepository) {
 
         @EventListener
         fun onApplicationEvent(event: TgSearchResultsActionEvent) {
             val source = event.source
             withInlineScreen(source) { pending ->
                 val delivered = messageService.deliverSearchPage(source.chatId, event.page, source.messageId)
-                val token = checkNotNull(delivered.searchToken)
-                chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, token)
+                chatContextRepository.advanceCallbackStep(
+                    source.chatId, source.step, pending, StepCode.SEARCH_RESULTS, delivered.searchToken
+                )
+                null
+            }
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgOpenSearchCardEvent) {
+            val source = event.source
+            withInlineScreen(source) { pending ->
+                val transaction = transactions.findOwnedTransaction(source.chatId, event.displayId)
+                if (transaction == null) {
+                    chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
+                    return@withInlineScreen "Транзакция недоступна"
+                }
+
+                val card = SearchResultCardDto(transaction, event.page)
+                val token = messageService.deliverSearchCard(source.chatId, source.messageId, card)
+                chatContextRepository.advanceCallbackStep(
+                    source.chatId, source.step, pending, StepCode.SEARCH_RESULT_CARD, token
+                )
+                null
             }
         }
     }
 
-    private fun withInlineScreen(source: InlineScreenCallback, deliver: (String) -> Unit) {
+    private fun withInlineScreen(source: InlineScreenCallback, deliver: (String) -> String?) {
         val pending = "pending:${UUID.randomUUID()}"
         if (!chatContextRepository.replaceCallbackToken(source.chatId, source.step, source.token, pending)) {
             messageService.answerUnavailableCallback(source.callbackId)
@@ -157,7 +182,6 @@ class ApplicationListener(
 
         val notice = try {
             deliver(pending)
-            null
         } catch (error: Exception) {
             val restored = chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
             logger.warn(error) { "Could not deliver inline screen for chat ${source.chatId}" }
@@ -169,7 +193,7 @@ class ApplicationListener(
 
     @Bean
     @Lazy
-    fun searchResultsActionBean(): SearchResultsAction = SearchResultsAction()
+    fun searchScreenHandlerBean(transactions: ShowTransactionsRepository): SearchScreenHandler = SearchScreenHandler(transactions)
 
     /**
      * Бин поступления сообщения от пользователя

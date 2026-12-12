@@ -10,4 +10,4 @@ data class SearchResultsDto(
     val version: UUID = UUID.randomUUID()
 ) : DataModel
 
-internal data class SearchPageCallback(val version: UUID, val page: Int, val action: SearchPageAction)
+internal data class SearchPageCallback(val version: UUID, val page: Int, val action: SearchPageAction, val displayId: Long? = null)

@@ -20,9 +20,9 @@ class SearchTransactionsChooser(
             ?: return ExecuteStatus.FINAL
 
         when (action) {
-            SearchFilterAction.PERIOD, SearchFilterAction.RESET_PERIOD -> searchContextRepository.updatePeriod(chatId)
+            SearchFilterAction.RESET_PERIOD -> searchContextRepository.updatePeriod(chatId)
             SearchFilterAction.RESET_CATEGORY -> searchContextRepository.clearCategory(chatId)
-            SearchFilterAction.CATEGORY, SearchFilterAction.FIND -> Unit
+            SearchFilterAction.PERIOD, SearchFilterAction.CATEGORY, SearchFilterAction.FIND -> Unit
         }
 
         publisher.publishEvent(TgStepMessageEvent(chatId, action.nextStep))

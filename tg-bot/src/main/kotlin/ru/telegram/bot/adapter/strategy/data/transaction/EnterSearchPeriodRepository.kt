@@ -10,6 +10,8 @@ class EnterSearchPeriodRepository(
     private val searchContextRepository: SearchContextRepository
 ) : AbstractRepository<EnterSearchPeriodDto>() {
 
-    override fun getData(chatId: Long): EnterSearchPeriodDto =
-        EnterSearchPeriodDto(awaitingEndDate = searchContextRepository.findById(chatId)?.dateFrom != null)
+    override fun getData(chatId: Long): EnterSearchPeriodDto {
+        val context = searchContextRepository.findById(chatId)
+        return EnterSearchPeriodDto(awaitingEndDate = context?.dateFrom != null && context.dateTo == null)
+    }
 }

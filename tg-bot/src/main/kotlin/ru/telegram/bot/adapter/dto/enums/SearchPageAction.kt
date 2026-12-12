@@ -4,5 +4,7 @@ internal enum class SearchPageAction {
     PREV,
     NEXT,
     FILTERS,
+    OPEN,
+    RETURN,
     MENU
 }

@@ -103,7 +103,7 @@ class TransactionService(
             category = filters.category,
             from = filters.from,
             toExclusive = filters.toExclusive,
-            pageable = PageRequest.of(pageable.pageNumber, pageable.pageSize, Sort.by("displayId", "id"))
+            pageable = PageRequest.of(pageable.pageNumber, pageable.pageSize, Sort.by(Sort.Direction.DESC, "createdAt", "displayId"))
         )
         return TransactionSearchPage(slice.content.map { TransactionRs.fromEntity(it) }, slice.hasNext())
     }

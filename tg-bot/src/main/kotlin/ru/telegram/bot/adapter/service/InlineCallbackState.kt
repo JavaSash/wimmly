@@ -27,7 +27,7 @@ internal fun ChatContextRepository.acceptInlineCallback(
     stepCode: StepCode,
     callback: CallbackQuery
 ): Boolean = when {
-    stepCode == StepCode.SEARCH_RESULTS -> false
+    stepCode == StepCode.SEARCH_RESULTS || stepCode == StepCode.SEARCH_RESULT_CARD -> false
     stepCode == StepCode.TRANSACTION_BUILDER -> false // Превью проверяется по своему токену.
     stepCode.type == StepType.INLINE_KEYBOARD_MARKUP -> consumeInlineMessage(chatId, stepCode, callback)
     else -> stepCode == StepCode.BUTTON_RESPONSE || stepCode == StepCode.PHOTO_BUTTON

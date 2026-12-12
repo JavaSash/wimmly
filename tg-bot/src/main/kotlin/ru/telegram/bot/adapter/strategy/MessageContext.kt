@@ -21,11 +21,17 @@ class MessageContext<T : DataModel>(
     fun getMessage(chatId: Long, stepCode: StepCode): MessageModelDto? =
         getMessage(chatId, stepCode, page = null)
 
-    fun getMessage(chatId: Long, stepCode: StepCode, page: Int?): MessageModelDto? {
+    fun getMessage(chatId: Long, stepCode: StepCode, page: Int?): MessageModelDto? =
+        renderMessage(chatId, stepCode) { getData(chatId, stepCode, page) }
+
+    fun getMessage(chatId: Long, stepCode: StepCode, data: T): MessageModelDto? =
+        renderMessage(chatId, stepCode) { data }
+
+    private fun renderMessage(chatId: Long, stepCode: StepCode, loadData: () -> T?): MessageModelDto? {
         return sendMessages[stepCode]
             ?.takeIf { it.isPermitted(chatId) }
             ?.let {
-                val data = getData(chatId, stepCode, page)
+                val data = loadData()
                 MessageModelDto(
                     message = it.message(data),
                     inlineButtons = it.inlineButtons(chatId, data),

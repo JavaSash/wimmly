@@ -1,6 +1,6 @@
 package ru.telegram.bot.adapter.strategy.data.transaction
 
-import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Repository
 import ru.telegram.bot.adapter.dto.budget.TransactionSearchRq
 import ru.telegram.bot.adapter.repository.SearchContextRepository
@@ -17,18 +17,23 @@ class SearchResultsRepository(
 
     override fun getPage(chatId: Long, page: Int): SearchResultsDto {
         val filters = checkNotNull(searchContextRepository.findById(chatId))
-        val result = transactionService.getTransactionPage(
-            filters = TransactionSearchRq(
-                type = filters.type,
-                userId = chatId.toString(),
-                category = filters.category,
-                from = filters.dateFrom,
-                toExclusive = filters.dateTo,
-                displayId = null,
-                limit = 7
-            ),
-            pageable = PageRequest.of(page, 7)
+        val request = TransactionSearchRq(
+            type = filters.type,
+            userId = chatId.toString(),
+            category = filters.category,
+            from = filters.dateFrom,
+            toExclusive = filters.dateTo,
+            displayId = null,
+            limit = 7
         )
-        return SearchResultsDto(showTransactionsRepository.toItems(result.items), page, result.hasNext)
+
+        var currentPage = page
+        while (true) {
+            val result = transactionService.getTransactionPage(request, Pageable.ofSize(request.limit).withPage(currentPage))
+            if (result.items.isNotEmpty() || currentPage == 0) {
+                return SearchResultsDto(showTransactionsRepository.toItems(result.items), currentPage, result.hasNext)
+            }
+            currentPage--
+        }
     }
 }

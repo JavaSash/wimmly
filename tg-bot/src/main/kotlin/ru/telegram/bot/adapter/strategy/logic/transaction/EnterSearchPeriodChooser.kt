@@ -20,17 +20,14 @@ class EnterSearchPeriodChooser(
     override fun execute(chatId: Long, message: Message) {
         val input = message.text?.trim().orEmpty()
         try {
-            val startOfDay = parseDate(input)
-            val from = searchContextRepository.findById(chatId)?.dateFrom
-
-            if (from == null) {
-                searchContextRepository.updatePeriod(chatId, from = startOfDay)
-            } else {
-                val end = startOfDay.atZone(ZONE_OFFSET)
-                validatePeriod(from = from.atZone(ZONE_OFFSET), to = end)
-                val toExclusive = end.plusDays(1).toInstant()
-                searchContextRepository.updatePeriod(chatId, from = from, toExclusive = toExclusive)
+            val dates = input.split('-', limit = 3)
+            if (dates.size != 2) {
+                throw InvalidDateException("Введите период в формате ДД.ММ.ГГГГ - ДД.ММ.ГГГГ")
             }
+            val from = parseDate(dates[0].trim()).atZone(ZONE_OFFSET)
+            val to = parseDate(dates[1].trim()).atZone(ZONE_OFFSET)
+            validatePeriod(from = from, to = to)
+            searchContextRepository.updatePeriod(chatId, from = from.toInstant(), toExclusive = to.plusDays(1).toInstant())
         } catch (exc: InvalidDateException) {
             errorService.logError(chatId = chatId, exc = exc, data = input, errorStep = StepCode.ENTER_SEARCH_PERIOD)
         }
