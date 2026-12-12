@@ -7,23 +7,24 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
+import ru.telegram.bot.adapter.dto.enums.SearchTransition
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.InlineScreenCallback
 import ru.telegram.bot.adapter.event.TgEditSearchCardEvent
-import ru.telegram.bot.adapter.event.TgReturnToSearchResultsEvent
 import ru.telegram.bot.adapter.event.TgOpenSearchCardEvent
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
+import ru.telegram.bot.adapter.event.TgReturnToSearchResultsEvent
 import ru.telegram.bot.adapter.event.TgSearchResultsActionEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
+import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.strategy.LogicContext
 import ru.telegram.bot.adapter.strategy.StepContext
 import ru.telegram.bot.adapter.strategy.data.transaction.ShowTransactionsRepository
 import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
-import java.util.UUID
 
 /**
  * Центральный оркестратор адаптера
@@ -64,12 +65,6 @@ class ApplicationListener(
         @Autowired
         private lateinit var menuStateService: MenuStateService
 
-        @Autowired
-        private lateinit var editService: EditTransactionService
-
-        @Autowired
-        private lateinit var editDraftService: EditTransactionDraftService
-
         /**
          * Single point for change user dialogue step
          * Send msg to tg-bot
@@ -91,48 +86,24 @@ class ApplicationListener(
             messageService.sendMessageToBot(event.chatId, event.stepCode)
         }
 
-        @EventListener
-        fun onApplicationEvent(event: TgEditSearchCardEvent) {
-            val source = event.source
-            withInlineScreen(source) { pending ->
-                if (!editService.startFromSearch(source.chatId, event.displayId, event.page, pending)) {
-                    chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
-                    return@withInlineScreen "Транзакция недоступна"
-                }
-
-                null
-            }
-        }
-
-        @EventListener
-        fun onApplicationEvent(event: TgReturnToSearchResultsEvent) {
-            val pending = "pending:${UUID.randomUUID()}"
-            if (!chatContextRepository.replaceCallbackToken(event.chatId, StepCode.EDIT_TRANSACTION, null, pending)) return
-            try {
-                val delivered = messageService.deliverSearchPage(event.chatId, event.page)
-                editDraftService.finishSearchEdit(event.chatId, pending, delivered.searchToken)
-            } catch (error: Exception) {
-                chatContextRepository.replaceCallbackToken(event.chatId, StepCode.EDIT_TRANSACTION, pending, null)
-                throw error
-            }
-        }
-
         private fun deliverTransition(source: InlineScreenCallback, nextStep: StepCode) {
             require(nextStep == StepCode.MAIN_MENU || nextStep.type == StepType.INLINE_KEYBOARD_MARKUP)
 
-            withInlineScreen(source) { pending ->
+            chatContextRepository.withInlineScreen(source, messageService) { pending ->
                 val messageId = messageService.deliverStepScreen(source.chatId, nextStep)
                 if (nextStep == StepCode.MAIN_MENU) {
                     menuStateService.resetToMainMenu(source.chatId, source.step, pending)
                 } else {
                     chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, messageId.toString())
                 }
-                null
             }
         }
     }
 
     inner class CallbackMessage {
+        @Autowired
+        private lateinit var editService: EditTransactionService
+
         /**
          * Publish [TgStepMessageEvent] if next step is available
          * @param event consumes data from [ReceiverService]
@@ -149,10 +120,15 @@ class ApplicationListener(
             }
             val entryStep = logicContext.callbackStep(data)
             val step = entryStep ?: event.stepCode
-            if (entryStep == null && !chatContextRepository.acceptInlineCallback(
-                    chatId = event.chatId, stepCode = step, callback = event.callback
-                )) return
-            val nextStepCode = when (logicContext.execute(event.chatId, event.callback, step)) {
+            val guarded = if (entryStep == null) logicContext.executeGuarded(event.chatId, event.callback, step) else null
+            val outcome = guarded ?: run {
+                if (entryStep == null && !chatContextRepository.acceptInlineCallback(
+                        chatId = event.chatId, stepCode = step, callback = event.callback
+                    )) return
+                logicContext.execute(event.chatId, event.callback, step)
+            }
+            val nextStepCode = when (outcome) {
+                ExecuteStatus.HANDLED -> null
                 ExecuteStatus.FINAL -> { // Если бизнес процесс одобрил переход на новый этап
                     stepContext.next(event.chatId, step)
                 }
@@ -171,6 +147,30 @@ class ApplicationListener(
                 )
             }
         }
+
+        @EventListener
+        fun onApplicationEvent(event: TgEditSearchCardEvent) {
+            val source = event.source
+            withSearchTransition(source, SearchTransition.EDIT_CARD) { nextStep, pending ->
+                val edit = editService.prepareSearchEdit(source.chatId, event.displayId)
+                    ?: throw ValidationException("Транзакция недоступна")
+                val messageId = messageService.deliverStepScreen(source.chatId, nextStep, edit.item)
+                editService.startSearchEdit(
+                    source.chatId, edit.transaction, event.page, source.step, nextStep, pending, messageId
+                )
+            }
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgReturnToSearchResultsEvent) {
+            val source = event.source
+            withSearchTransition(source, SearchTransition.RETURN_FROM_EDIT) { nextStep, pending ->
+                val page = editService.prepareSearchReturn(source.chatId, pending, event.save)
+                    ?: return@withSearchTransition false
+                val delivered = messageService.deliverSearchPage(source.chatId, page)
+                editService.finishSearchEdit(source.chatId, source.step, nextStep, pending, delivered.token)
+            }
+        }
     }
 
     inner class SearchScreenHandler(private val transactions: ShowTransactionsRepository) {
@@ -178,51 +178,34 @@ class ApplicationListener(
         @EventListener
         fun onApplicationEvent(event: TgSearchResultsActionEvent) {
             val source = event.source
-            withInlineScreen(source) { pending ->
+            withSearchTransition(source, event.action) { nextStep, pending ->
                 val delivered = messageService.deliverSearchPage(source.chatId, event.page, source.messageId)
-                chatContextRepository.advanceCallbackStep(
-                    source.chatId, source.step, pending, StepCode.SEARCH_RESULTS, delivered.searchToken
-                )
-                null
+                chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, delivered.token)
             }
         }
 
         @EventListener
         fun onApplicationEvent(event: TgOpenSearchCardEvent) {
             val source = event.source
-            withInlineScreen(source) { pending ->
+            withSearchTransition(source, SearchTransition.OPEN_CARD) { nextStep, pending ->
                 val transaction = transactions.findOwnedTransaction(source.chatId, event.displayId)
-                if (transaction == null) {
-                    chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
-                    return@withInlineScreen "Транзакция недоступна"
-                }
-
+                    ?: throw ValidationException("Транзакция недоступна")
                 val card = SearchResultCardDto(transaction, event.page)
-                val token = messageService.deliverSearchCard(source.chatId, source.messageId, card)
-                chatContextRepository.advanceCallbackStep(
-                    source.chatId, source.step, pending, StepCode.SEARCH_RESULT_CARD, token
-                )
-                null
+                val delivered = messageService.deliverSearchCard(source.chatId, source.messageId, card)
+                chatContextRepository.advanceCallbackStep(source.chatId, source.step, pending, nextStep, delivered.token)
             }
         }
     }
 
-    private fun withInlineScreen(source: InlineScreenCallback, deliver: (String) -> String?) {
-        val pending = "pending:${UUID.randomUUID()}"
-        if (!chatContextRepository.replaceCallbackToken(source.chatId, source.step, source.token, pending)) {
-            messageService.answerUnavailableCallback(source.callbackId)
-            return
+    private fun withSearchTransition(
+        source: InlineScreenCallback,
+        action: SearchTransition,
+        deliverAndCommit: (StepCode, String) -> Boolean
+    ) {
+        chatContextRepository.withInlineScreen(source, messageService) { pending ->
+            val nextStep = stepContext.next(source.step, action) ?: return@withInlineScreen false
+            deliverAndCommit(nextStep, pending)
         }
-
-        val notice = try {
-            deliver(pending)
-        } catch (error: Exception) {
-            val restored = chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
-            logger.warn(error) { "Could not deliver inline screen for chat ${source.chatId}" }
-            if (restored) "Не удалось обновить экран. Попробуйте ещё раз"
-            else "Не удалось обновить экран. Вернитесь в главное меню через /menu"
-        }
-        messageService.answerCallback(source.callbackId, notice)
     }
 
     @Bean

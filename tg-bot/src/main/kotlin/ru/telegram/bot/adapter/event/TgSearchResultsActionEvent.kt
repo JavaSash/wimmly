@@ -1,3 +1,5 @@
 package ru.telegram.bot.adapter.event
 
-data class TgSearchResultsActionEvent(val source: InlineScreenCallback, val page: Int)
+import ru.telegram.bot.adapter.dto.enums.SearchTransition
+
+data class TgSearchResultsActionEvent(val source: InlineScreenCallback, val action: SearchTransition, val page: Int)

@@ -93,6 +93,14 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .and(CHAT_CONTEXT.TEXT.eq(token))
             .execute() == 1
 
+    fun updateReservedFlow(chatId: Long, stepCode: StepCode, token: String, flow: String): Boolean =
+        dslContext.update(CHAT_CONTEXT)
+            .set(CHAT_CONTEXT.FLOW_CONTEXT, flow)
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
+            .and(CHAT_CONTEXT.TEXT.eq(token))
+            .execute() == 1
+
     fun updateErrorMsgAndErrorStep(chatId: Long, errorMsg: String, errorStep: StepCode) {
         dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.ERROR_MSG, errorMsg)

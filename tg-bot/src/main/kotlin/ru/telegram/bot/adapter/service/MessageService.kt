@@ -5,6 +5,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
+import org.telegram.telegrambots.meta.exceptions.TelegramApiException
 import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException
 import ru.telegram.bot.adapter.dto.MessageModelDto
 import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
@@ -30,6 +31,7 @@ import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.strategy.MessageContext
 import ru.telegram.bot.adapter.strategy.StepContext
 import ru.telegram.bot.adapter.strategy.dto.DataModel
+import java.io.IOException
 
 /**
  * Формирует и отправляет сообщения Telegram для текущего шага диалога.
@@ -78,11 +80,6 @@ class MessageService(
      * На шаге [StepCode.TRANSACTION_BUILDER] актуальность определяется токеном превью.
      */
     private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
-        if (stepCode == StepCode.SEARCH_RESULTS) {
-            val delivered = deliverSearchPage(chatId, page = 0)
-            if (delivered.searchToken != null) applicationEventPublisher.publishEvent(delivered)
-            return
-        }
         sendResponse(chatId, sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
     }
 
@@ -91,24 +88,35 @@ class MessageService(
     }
 
     internal fun deliverStepScreen(chatId: Long, stepCode: StepCode): Int =
-        checkNotNull(telegramClient.execute(sendMessage(chatId, stepCode))?.messageId)
+        deliverResponse(sendMessage(chatId, stepCode))
 
-    internal fun deliverSearchPage(chatId: Long, page: Int, previousMessageId: Int? = null): TgInlineMessageSentEvent {
-        val message = checkNotNull(messageContext.getMessage(chatId, StepCode.SEARCH_RESULTS, page))
-        val callback = SearchPageCallbackCodec.parse(message.inlineButtons.firstOrNull()?.callbackData)
+    internal fun deliverStepScreen(chatId: Long, stepCode: StepCode, data: DataModel): Int {
+        val message = checkNotNull(messageContext.getMessage(chatId, stepCode, data))
+        return deliverResponse(sendMessage(chatId, stepCode, message))
+    }
+
+    internal fun deliverSearchPage(chatId: Long, page: Int, previousMessageId: Int? = null): DeliveredSearchScreen {
+        val step = StepCode.SEARCH_RESULTS
+        val message = checkNotNull(messageContext.getMessage(chatId, step, page))
+        return deliverSearchScreen(chatId, step, message, previousMessageId)
+    }
+
+    internal fun deliverSearchCard(chatId: Long, previousMessageId: Int, card: SearchResultCardDto): DeliveredSearchScreen {
+        val step = StepCode.SEARCH_RESULT_CARD
+        val message = checkNotNull(messageContext.getMessage(chatId, step, card))
+        return deliverSearchScreen(chatId, step, message, previousMessageId)
+    }
+
+    private fun deliverSearchScreen(
+        chatId: Long, stepCode: StepCode, message: MessageModelDto, previousMessageId: Int?
+    ): DeliveredSearchScreen {
+        val callback = message.inlineButtons.firstOrNull()?.let { checkNotNull(SearchPageCallbackCodec.parse(it.callbackData)) }
         val messageId = if (previousMessageId == null) {
-            checkNotNull(telegramClient.execute(sendMessage(chatId, StepCode.SEARCH_RESULTS, message))?.messageId)
+            deliverResponse(sendMessage(chatId, stepCode, message))
         } else {
             replaceInlineMessage(chatId, previousMessageId, message)
         }
-        return TgInlineMessageSentEvent(chatId, messageId, callback?.let { SearchPageCallbackCodec.token(it, messageId) })
-    }
-
-    internal fun deliverSearchCard(chatId: Long, previousMessageId: Int, card: SearchResultCardDto): String {
-        val message = checkNotNull(messageContext.getMessage(chatId, StepCode.SEARCH_RESULT_CARD, card))
-        val callback = checkNotNull(SearchPageCallbackCodec.parse(message.inlineButtons.first().callbackData))
-        val messageId = replaceInlineMessage(chatId, previousMessageId, message)
-        return SearchPageCallbackCodec.token(callback, messageId)
+        return DeliveredSearchScreen(messageId, callback?.let { SearchPageCallbackCodec.token(it, messageId) })
     }
 
     private fun replaceInlineMessage(chatId: Long, messageId: Int, message: MessageModelDto): Int {
@@ -127,6 +135,9 @@ class MessageService(
         } catch (error: TelegramApiRequestException) {
             if (error.errorCode != 400 && error.errorCode != 403) throw error
             logger.debug(error) { "Could not edit message $messageId in chat $chatId" }
+        } catch (error: TelegramApiException) {
+            if (error.cause !is IOException) throw error
+            logger.debug(error) { "Unknown edit result for message $messageId in chat $chatId, sending a new screen" }
         }
 
         val response = SendMessage.builder()
@@ -143,7 +154,7 @@ class MessageService(
             .text("Кнопка недоступна. Завершите текущий диалог или отмените его: /menu").build())
     }
 
-    internal fun deliverResponse(response: SendMessage): Int =
+    private fun deliverResponse(response: SendMessage): Int =
         checkNotNull(telegramClient.execute(response)?.messageId)
 
     fun sendResponse(chatId: Long, response: SendMessage, registerInline: Boolean = true) {
@@ -217,6 +228,8 @@ class MessageService(
         return markup.build()
     }
 }
+
+internal data class DeliveredSearchScreen(val messageId: Int, val token: String?)
 
 // Формируем модель кнопок
 internal fun List<MarkupDataDto>.getInlineKeyboardMarkup(): InlineKeyboardMarkup {

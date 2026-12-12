@@ -28,6 +28,9 @@ class LogicContext(
         telegramMessageChooser[stepCode]?.execute(chatId = chatId, message = message)
     }
 
+    internal fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery, stepCode: StepCode): ExecuteStatus? =
+        telegramCallbackChooser[stepCode]?.executeGuarded(chatId, callbackQuery)
+
     fun execute(chatId: Long, callbackQuery: CallbackQuery, stepCode: StepCode): ExecuteStatus {
         logger.info { "$$$ LogicContext.execute with callback and params\nchat: $chatId\ncallback: $callbackQuery\nstep: $stepCode" }
         return telegramCallbackChooser[stepCode]

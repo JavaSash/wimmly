@@ -1,27 +1,28 @@
 package ru.telegram.bot.adapter.service
 
 import feign.FeignException
-import java.util.UUID
 import mu.KLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
 import ru.telegram.bot.adapter.dto.EditTransactionField
 import ru.telegram.bot.adapter.dto.EditTransactionState
+import ru.telegram.bot.adapter.dto.budget.TransactionRs
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.MarkupDataDto
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
-import ru.telegram.bot.adapter.event.TgReturnToSearchResultsEvent
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.repository.SearchContextRepository
 import ru.telegram.bot.adapter.repository.TransactionDraftRepository
+import ru.telegram.bot.adapter.strategy.dto.TransactionItem
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.cancel
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.CATEGORY_PREFIX
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.clearComment
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.saveButton
 import ru.telegram.bot.adapter.utils.Constants.Transaction.MAX_TRX_ID
+import java.util.UUID
 
 @Service
 class EditTransactionService(
@@ -38,17 +39,56 @@ class EditTransactionService(
 
     companion object : KLogging()
 
-    internal fun startFromSearch(chatId: Long, displayId: Long, page: Int, pending: String): Boolean {
-        val transaction = transactionService.getUserTransactionByDisplayId(chatId, displayId)
-            ?.takeIf { it.userId == chatId.toString() && it.displayId == displayId } ?: return false
-        val response = editMessage.screen(chatId, editMessage.render(transaction), editMessage.actions, html = true)
-        val messageId = messageService.deliverResponse(response)
-        editDraftService.initializeFromSearch(chatId, transaction, page, pending, messageId)
-        return true
+    internal fun prepareSearchEdit(chatId: Long, displayId: Long): PreparedSearchEdit? =
+        transactionService.getUserTransactionByDisplayId(chatId, displayId)
+            ?.takeIf { it.userId == chatId.toString() && it.displayId == displayId }
+            ?.let { PreparedSearchEdit(it, editMessage.toItem(it)) }
+
+    internal fun startSearchEdit(
+        chatId: Long, transaction: TransactionRs, page: Int, source: StepCode, target: StepCode, pending: String, messageId: Int
+    ): Boolean = editDraftService.initializeFromSearch(chatId, transaction, page, source, target, pending, messageId)
+
+    internal fun finishSearchEdit(chatId: Long, source: StepCode, target: StepCode, pending: String, searchToken: String?): Boolean =
+        editDraftService.finishSearchEdit(chatId, source, target, pending, searchToken)
+
+    internal fun returnsToSearch(chatId: Long, action: String): Boolean {
+        if (!action.startsWith("edit:")) return false
+        val state = EditTransactionState.decode(contextRepository.getUser(chatId)?.flowContext.orEmpty())
+        return state.returnsToSearch(action)
+    }
+
+    private fun EditTransactionState.returnsToSearch(action: String): Boolean =
+        searchPage != null && field == null &&
+            (transactionId == null || action == cancel.callbackData || action == saveButton.callbackData)
+
+    internal fun prepareSearchReturn(chatId: Long, pending: String, save: Boolean): Int? {
+        val context = contextRepository.getUser(chatId) ?: return null
+        if (context.stepCode != StepCode.EDIT_TRANSACTION.name || context.text != pending) return null
+
+        val state = EditTransactionState.decode(context.flowContext.orEmpty())
+        val page = state.searchPage ?: return null
+        if (state.field != null) return null
+        val id = state.transactionId ?: return page
+
+        if (save) {
+            val draft = draftRepository.getTransactionDraft(chatId)
+                ?.takeIf { isComplete(chatId, it) }
+                ?: throw ValidationException("Черновик недоступен. Нажмите «Отменить», чтобы вернуться к результатам.")
+            try {
+                transactionService.updateTransaction(id, draft)
+            } catch (error: Exception) {
+                logger.warn(error) { "Сохранение транзакции не подтверждено для чата $chatId" }
+                throw ValidationException("Сохранение не подтверждено. Попробуйте сохранить ещё раз или отмените действие.")
+            }
+        }
+
+        val returnState = EditTransactionState(searchPage = page).encode()
+        return page.takeIf { contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, pending, returnState) }
     }
 
     fun handleText(chatId: Long, input: String) {
         val context = contextRepository.getUser(chatId) ?: return
+        if (context.text.isScreenTransitionPending()) return
         val state = EditTransactionState.decode(context.flowContext.orEmpty())
         val id = state.transactionId
         if (id == null) {
@@ -73,15 +113,12 @@ class EditTransactionService(
         applyField(draft = requireNotNull(draft), id = id, field = field, input = input)
     }
 
-    fun handleCallback(chatId: Long, action: String, sourceMessageId: Int? = null) {
+    fun handleCallback(chatId: Long, action: String) {
         val flow = contextRepository.getUser(chatId)?.flowContext.orEmpty()
         val state = EditTransactionState.decode(flow)
-        if (state.searchPage != null && state.transactionId == null) {
-            returnToSearch(chatId, state.searchPage, sourceMessageId)
-            return
-        }
+        if (state.returnsToSearch(action)) return
         if (action == cancel.callbackData && state.field == null) {
-            if (state.searchPage != null) returnToSearch(chatId, state.searchPage, sourceMessageId) else openMenu(chatId)
+            openMenu(chatId)
             return
         }
         val id = state.transactionId
@@ -101,7 +138,7 @@ class EditTransactionService(
                 applyField(draft = draft, id = id, field = field, input = action.removePrefix(CATEGORY_PREFIX))
             field == EditTransactionField.COMMENT && action == clearComment.callbackData ->
                 applyField(draft = draft, id = id, field = field, input = null)
-            field == null && action == saveButton.callbackData -> save(id, draft, state.searchPage, sourceMessageId)
+            field == null && action == saveButton.callbackData -> save(id, draft)
             field == null -> {
                 val selected = EditTransactionField.entries.firstOrNull { it.callbackData == action }
                     ?: run {
@@ -153,20 +190,16 @@ class EditTransactionService(
         send(chatId = chatId, text = text, buttons = editMessage.actions, html = true)
     }
 
-    private fun save(id: UUID, draft: TransactionDraft, searchPage: Int?, sourceMessageId: Int?) {
+    private fun save(id: UUID, draft: TransactionDraft) {
         val chatId = requireNotNull(draft.chatId)
         val updated = runCatching { transactionService.updateTransaction(id, draft) }.getOrElse { error ->
-            if (searchPage == null && error is FeignException && error.status() == 404) {
+            if (error is FeignException && error.status() == 404) {
                 editDraftService.reset(chatId)
                 send(chatId, "Транзакция больше недоступна. Введите другой номер или отмените действие.")
             } else {
                 logger.warn(error) { "Сохранение транзакции не подтверждено для чата $chatId" }
                 showDraft(id = id, draft = draft, notice = "Сохранение не подтверждено. Попробуйте сохранить ещё раз или отмените действие.")
             }
-            return
-        }
-        if (searchPage != null) {
-            returnToSearch(chatId, searchPage, sourceMessageId)
             return
         }
         menuStateService.resetToMainMenu(chatId)
@@ -186,27 +219,6 @@ class EditTransactionService(
         send(chatId, "Введите номер транзакции из результатов поиска или отмените действие.")
     }
 
-    private fun returnToSearch(chatId: Long, page: Int, sourceMessageId: Int?) {
-        contextRepository.updateFlowContext(chatId, EditTransactionState(searchPage = page).encode())
-        try {
-            eventPublisher.publishEvent(TgReturnToSearchResultsEvent(chatId, page))
-        } catch (error: Exception) {
-            logger.warn(error) { "Не удалось показать результаты поиска в чате $chatId" }
-            try {
-                send(
-                    chatId,
-                    "Не удалось показать результаты поиска. Попробуйте ещё раз",
-                    listOf(cancel.copy(text = "К результатам"))
-                )
-            } catch (deliveryError: Exception) {
-                if (sourceMessageId != null) {
-                    contextRepository.replaceCallbackToken(chatId, StepCode.EDIT_TRANSACTION, null, sourceMessageId.toString())
-                }
-                logger.warn(deliveryError) { "Не удалось отправить кнопку возврата к поиску в чате $chatId" }
-            }
-        }
-    }
-
     private fun openMenu(chatId: Long) {
         eventPublisher.publishEvent(TgStepMessageEvent(chatId, StepCode.MENU))
     }
@@ -216,3 +228,5 @@ class EditTransactionService(
         messageService.sendResponse(chatId, editMessage.screen(chatId = chatId, text = text, buttons = buttons, html = html))
     }
 }
+
+internal data class PreparedSearchEdit(val transaction: TransactionRs, val item: TransactionItem)

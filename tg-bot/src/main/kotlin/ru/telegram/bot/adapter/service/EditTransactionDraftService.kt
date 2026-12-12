@@ -35,18 +35,25 @@ class EditTransactionDraftService(
     }
 
     @Transactional
-    fun initializeFromSearch(chatId: Long, transaction: TransactionRs, page: Int, pending: String, messageId: Int) {
-        if (!contextRepository.advanceCallbackStep(chatId, StepCode.SEARCH_RESULT_CARD, pending, StepCode.EDIT_TRANSACTION, messageId.toString())) return
-        initialize(chatId, transaction)
+    fun initializeFromSearch(
+        chatId: Long, transaction: TransactionRs, page: Int, source: StepCode, target: StepCode, pending: String, messageId: Int
+    ): Boolean {
+        if (!contextRepository.advanceCallbackStep(chatId, source, pending, target, messageId.toString())) return false
+
+        draftRepository.initializeForEdit(chatId, transaction)
+        searchRepository.updateTrxId(chatId, transaction.displayId)
         contextRepository.updateFlowContext(chatId, EditTransactionState(transaction.id, searchPage = page).encode())
+        return true
     }
 
     @Transactional
-    fun finishSearchEdit(chatId: Long, pending: String, searchToken: String?) {
-        if (!contextRepository.advanceCallbackStep(chatId, StepCode.EDIT_TRANSACTION, pending, StepCode.SEARCH_RESULTS, searchToken)) return
+    fun finishSearchEdit(chatId: Long, source: StepCode, target: StepCode, pending: String, searchToken: String?): Boolean {
+        if (!contextRepository.advanceCallbackStep(chatId, source, pending, target, searchToken)) return false
+
         draftRepository.clearDialogState(chatId)
         searchRepository.clearTrxId(chatId)
         contextRepository.updateFlowContext(chatId, StepCode.SEARCH_TRANSACTIONS.name)
+        return true
     }
 
     @Transactional

@@ -1,24 +1,64 @@
 package ru.telegram.bot.adapter.service
 
+import mu.KotlinLogging
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
+import ru.telegram.bot.adapter.event.InlineScreenCallback
 import ru.telegram.bot.adapter.event.TgInlineMessageSentEvent
+import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
+import java.util.UUID
 
 @Component
 class InlineCallbackState(private val chatContextRepository: ChatContextRepository) {
 
     @EventListener
     fun rememberInlineMessage(event: TgInlineMessageSentEvent) {
-        if (event.searchToken != null) {
-            chatContextRepository.replaceCallbackToken(event.chatId, StepCode.SEARCH_RESULTS, null, event.searchToken)
-        } else {
-            chatContextRepository.updateText(event.chatId, event.messageId.toString())
+        chatContextRepository.updateText(event.chatId, event.messageId.toString())
+    }
+}
+
+private val inlineScreenLogger = KotlinLogging.logger {}
+private const val PENDING_SCREEN_PREFIX = "pending:"
+
+internal fun String?.isScreenTransitionPending(): Boolean = this?.startsWith(PENDING_SCREEN_PREFIX) == true
+
+internal fun ChatContextRepository.withInlineScreen(
+    source: InlineScreenCallback,
+    messageService: MessageService,
+    deliverAndCommit: (String) -> Boolean
+) {
+    val pending = "$PENDING_SCREEN_PREFIX${UUID.randomUUID()}"
+    if (!replaceCallbackToken(source.chatId, source.step, source.token, pending)) {
+        messageService.answerUnavailableCallback(source.callbackId)
+        return
+    }
+
+    val committed = try {
+        deliverAndCommit(pending)
+    } catch (error: Exception) {
+        if (!replaceCallbackToken(source.chatId, source.step, pending, source.token)) {
+            messageService.answerUnavailableCallback(source.callbackId)
+            return
         }
+        val notice = if (error is ValidationException) {
+            error.message
+        } else {
+            inlineScreenLogger.warn(error) { "Could not deliver inline screen for chat ${source.chatId}" }
+            "Не удалось обновить экран. Попробуйте ещё раз или вернитесь в меню через /menu."
+        }
+        messageService.answerCallback(source.callbackId, notice)
+        return
+    }
+    if (committed) {
+        messageService.answerCallback(source.callbackId)
+    } else {
+        replaceCallbackToken(source.chatId, source.step, pending, source.token)
+        messageService.answerUnavailableCallback(source.callbackId)
     }
 }
 
