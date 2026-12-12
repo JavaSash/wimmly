@@ -21,6 +21,10 @@ class SearchResultCardMessage(
     override fun inlineButtons(chatId: Long, data: SearchResultCardDto?): List<MarkupDataDto> {
         val card = checkNotNull(data)
         val callback = SearchPageCallback(card.version, card.page, SearchPageAction.RETURN)
-        return listOf(MarkupDataDto(text = "К результатам", callbackData = SearchPageCallbackCodec.encode(callback)))
+        val edit = SearchPageCallback(card.version, card.page, SearchPageAction.EDIT, card.transaction.displayId)
+        return listOf(
+            MarkupDataDto(text = "К результатам", callbackData = SearchPageCallbackCodec.encode(callback)),
+            MarkupDataDto(text = "Редактировать", callbackData = SearchPageCallbackCodec.encode(edit))
+        )
     }
 }

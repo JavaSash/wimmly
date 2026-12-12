@@ -11,6 +11,8 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.InlineScreenCallback
+import ru.telegram.bot.adapter.event.TgEditSearchCardEvent
+import ru.telegram.bot.adapter.event.TgReturnToSearchResultsEvent
 import ru.telegram.bot.adapter.event.TgOpenSearchCardEvent
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.event.TgReceivedMessageEvent
@@ -62,6 +64,12 @@ class ApplicationListener(
         @Autowired
         private lateinit var menuStateService: MenuStateService
 
+        @Autowired
+        private lateinit var editService: EditTransactionService
+
+        @Autowired
+        private lateinit var editDraftService: EditTransactionDraftService
+
         /**
          * Single point for change user dialogue step
          * Send msg to tg-bot
@@ -81,6 +89,32 @@ class ApplicationListener(
             chatContextRepository.updateUserStep(event.chatId, event.stepCode)
             // Отправляем сообщение в бота (и формируем)
             messageService.sendMessageToBot(event.chatId, event.stepCode)
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgEditSearchCardEvent) {
+            val source = event.source
+            withInlineScreen(source) { pending ->
+                if (!editService.startFromSearch(source.chatId, event.displayId, event.page, pending)) {
+                    chatContextRepository.replaceCallbackToken(source.chatId, source.step, pending, source.token)
+                    return@withInlineScreen "Транзакция недоступна"
+                }
+
+                null
+            }
+        }
+
+        @EventListener
+        fun onApplicationEvent(event: TgReturnToSearchResultsEvent) {
+            val pending = "pending:${UUID.randomUUID()}"
+            if (!chatContextRepository.replaceCallbackToken(event.chatId, StepCode.EDIT_TRANSACTION, null, pending)) return
+            try {
+                val delivered = messageService.deliverSearchPage(event.chatId, event.page)
+                editDraftService.finishSearchEdit(event.chatId, pending, delivered.searchToken)
+            } catch (error: Exception) {
+                chatContextRepository.replaceCallbackToken(event.chatId, StepCode.EDIT_TRANSACTION, pending, null)
+                throw error
+            }
         }
 
         private fun deliverTransition(source: InlineScreenCallback, nextStep: StepCode) {

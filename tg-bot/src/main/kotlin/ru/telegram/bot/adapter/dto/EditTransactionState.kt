@@ -12,19 +12,35 @@ enum class EditTransactionField(val button: String, val prompt: String) {
 }
 
 /** Отсутствие UUID означает выбор записи, отсутствие поля при UUID — просмотр черновика. */
-data class EditTransactionState(val transactionId: UUID? = null, val field: EditTransactionField? = null) {
+data class EditTransactionState(
+    val transactionId: UUID? = null,
+    val field: EditTransactionField? = null,
+    val searchPage: Int? = null
+) {
     companion object {
         fun decode(flow: String): EditTransactionState {
-            val id = runCatching { UUID.fromString(flow.substringBefore(':')) }.getOrNull()
+            val isSearch = '@' in flow
+            val searchPage = if (isSearch) {
+                flow.substringAfter('@').toIntOrNull(36)?.takeIf { it >= 0 } ?: return EditTransactionState()
+            } else null
+            val edit = flow.substringBefore('@')
+            if (edit.isEmpty()) return EditTransactionState(searchPage = searchPage)
+            val id = runCatching { UUID.fromString(edit.substringBefore(':')) }.getOrNull()
                 ?: return EditTransactionState()
-            if (':' !in flow) return EditTransactionState(id)
-            val field = EditTransactionField.entries.firstOrNull { it.name == flow.substringAfter(':') }
-                ?: return EditTransactionState()
-            return EditTransactionState(id, field)
+            if (':' !in edit) return EditTransactionState(id, searchPage = searchPage)
+            val fieldCode = edit.substringAfter(':')
+            val field = EditTransactionField.entries.firstOrNull {
+                fieldCode == if (isSearch) it.name.take(2) else it.name
+            } ?: return EditTransactionState()
+            return EditTransactionState(id, field, searchPage)
         }
     }
 
-    fun encode(): String = transactionId?.let { id ->
-        field?.let { "$id:${it.name}" } ?: id.toString()
-    }.orEmpty()
+    fun encode(): String {
+        // Search field codes keep the UUID, field and page within flow_context's 50 characters.
+        val edit = transactionId?.let { id ->
+            field?.let { "$id:${if (searchPage == null) it.name else it.name.take(2)}" } ?: id.toString()
+        }.orEmpty()
+        return searchPage?.let { "$edit@${it.toString(36)}" } ?: edit
+    }
 }

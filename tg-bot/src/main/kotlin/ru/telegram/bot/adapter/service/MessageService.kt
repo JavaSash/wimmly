@@ -106,7 +106,7 @@ class MessageService(
 
     internal fun deliverSearchCard(chatId: Long, previousMessageId: Int, card: SearchResultCardDto): String {
         val message = checkNotNull(messageContext.getMessage(chatId, StepCode.SEARCH_RESULT_CARD, card))
-        val callback = checkNotNull(SearchPageCallbackCodec.parse(message.inlineButtons.single().callbackData))
+        val callback = checkNotNull(SearchPageCallbackCodec.parse(message.inlineButtons.first().callbackData))
         val messageId = replaceInlineMessage(chatId, previousMessageId, message)
         return SearchPageCallbackCodec.token(callback, messageId)
     }
@@ -142,6 +142,9 @@ class MessageService(
         telegramClient.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackId)
             .text("Кнопка недоступна. Завершите текущий диалог или отмените его: /menu").build())
     }
+
+    internal fun deliverResponse(response: SendMessage): Int =
+        checkNotNull(telegramClient.execute(response)?.messageId)
 
     fun sendResponse(chatId: Long, response: SendMessage, registerInline: Boolean = true) {
         val message = telegramClient.execute(response)

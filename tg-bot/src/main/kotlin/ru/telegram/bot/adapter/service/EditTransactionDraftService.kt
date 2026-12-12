@@ -35,6 +35,21 @@ class EditTransactionDraftService(
     }
 
     @Transactional
+    fun initializeFromSearch(chatId: Long, transaction: TransactionRs, page: Int, pending: String, messageId: Int) {
+        if (!contextRepository.advanceCallbackStep(chatId, StepCode.SEARCH_RESULT_CARD, pending, StepCode.EDIT_TRANSACTION, messageId.toString())) return
+        initialize(chatId, transaction)
+        contextRepository.updateFlowContext(chatId, EditTransactionState(transaction.id, searchPage = page).encode())
+    }
+
+    @Transactional
+    fun finishSearchEdit(chatId: Long, pending: String, searchToken: String?) {
+        if (!contextRepository.advanceCallbackStep(chatId, StepCode.EDIT_TRANSACTION, pending, StepCode.SEARCH_RESULTS, searchToken)) return
+        draftRepository.clearDialogState(chatId)
+        searchRepository.clearTrxId(chatId)
+        contextRepository.updateFlowContext(chatId, StepCode.SEARCH_TRANSACTIONS.name)
+    }
+
+    @Transactional
     fun change(draft: TransactionDraft, id: UUID, field: EditTransactionField, input: String?) {
         val chatId = requireNotNull(draft.chatId)
         when (field) {
@@ -53,7 +68,8 @@ class EditTransactionDraftService(
                 draftRepository.updateComment(chatId, input)
             }
         }
-        contextRepository.updateFlowContext(chatId, EditTransactionState(id).encode())
+        val state = EditTransactionState.decode(contextRepository.getUser(chatId)?.flowContext.orEmpty())
+        contextRepository.updateFlowContext(chatId, EditTransactionState(id, searchPage = state.searchPage).encode())
     }
 
     @Transactional

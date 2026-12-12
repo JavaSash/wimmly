@@ -46,6 +46,12 @@ class SearchContextRepository(private val dslContext: DSLContext) {
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
     }
 
+    fun clearTrxId(chatId: Long) {
+        dslContext.update(SEARCH_CONTEXT)
+            .setNull(SEARCH_CONTEXT.TRX_ID)
+            .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
+    }
+
     fun clearCategory(chatId: Long) {
         dslContext.update(SEARCH_CONTEXT)
             .setNull(SEARCH_CONTEXT.TYPE)

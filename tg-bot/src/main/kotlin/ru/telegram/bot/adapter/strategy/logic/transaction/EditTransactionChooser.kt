@@ -16,7 +16,7 @@ class EditTransactionChooser(private val editTransactionService: EditTransaction
     }
 
     override fun execute(chatId: Long, callbackQuery: CallbackQuery): ExecuteStatus {
-        editTransactionService.handleCallback(chatId, callbackQuery.data.orEmpty())
+        editTransactionService.handleCallback(chatId, callbackQuery.data.orEmpty(), callbackQuery.message?.messageId)
         return ExecuteStatus.FINAL
     }
 }
