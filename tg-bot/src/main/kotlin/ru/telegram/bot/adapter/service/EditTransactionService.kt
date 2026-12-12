@@ -21,7 +21,6 @@ import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessa
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.CATEGORY_PREFIX
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.clearComment
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.saveButton
-import ru.telegram.bot.adapter.utils.Constants.Transaction.MAX_TRX_ID
 import java.util.UUID
 
 @Service
@@ -90,12 +89,7 @@ class EditTransactionService(
         val context = contextRepository.getUser(chatId) ?: return
         if (context.text.isScreenTransitionPending()) return
         val state = EditTransactionState.decode(context.flowContext.orEmpty())
-        val id = state.transactionId
-        if (id == null) {
-            if (state.searchPage != null) return
-            selectTransaction(chatId, input.trim())
-            return
-        }
+        val id = state.transactionId ?: return
         val draft = draftRepository.getTransactionDraft(chatId)
         if (!isComplete(chatId, draft)) {
             restart(chatId, state.searchPage)
@@ -152,26 +146,6 @@ class EditTransactionService(
         }
     }
 
-    private fun selectTransaction(chatId: Long, input: String) {
-        val number = input.toLongOrNull()
-        if (number == null || number !in 1L..MAX_TRX_ID.toLong()) {
-            send(chatId, "Введите номер транзакции из результатов поиска")
-            return
-        }
-        val transaction = runCatching { transactionService.getUserTransactionByDisplayId(chatId, number) }
-            .getOrElse {
-                logger.warn(it) { "Не удалось найти транзакцию для редактирования в чате $chatId" }
-                send(chatId, "Не удалось выполнить поиск. Повторите ввод номера или отмените действие")
-                return
-            }
-        if (transaction == null) {
-            send(chatId, "Нет транзакции с таким номером. Введите другой номер или отмените действие")
-            return
-        }
-        editDraftService.initialize(chatId, transaction)
-        send(chatId = chatId, text = editMessage.render(transaction), buttons = editMessage.actions, html = true)
-    }
-
     private fun applyField(draft: TransactionDraft, id: UUID, field: EditTransactionField, input: String?) {
         val chatId = requireNotNull(draft.chatId)
         try {
@@ -195,7 +169,7 @@ class EditTransactionService(
         val updated = runCatching { transactionService.updateTransaction(id, draft) }.getOrElse { error ->
             if (error is FeignException && error.status() == 404) {
                 editDraftService.reset(chatId)
-                send(chatId, "Транзакция больше недоступна. Введите другой номер или отмените действие.")
+                send(chatId, "Транзакция больше недоступна. Нажмите «Отменить», чтобы вернуться в меню.")
             } else {
                 logger.warn(error) { "Сохранение транзакции не подтверждено для чата $chatId" }
                 showDraft(id = id, draft = draft, notice = "Сохранение не подтверждено. Попробуйте сохранить ещё раз или отмените действие.")
@@ -216,7 +190,7 @@ class EditTransactionService(
             return
         }
         editDraftService.reset(chatId)
-        send(chatId, "Введите номер транзакции из результатов поиска или отмените действие.")
+        send(chatId, "Черновик недоступен. Нажмите «Отменить» и откройте транзакцию заново через поиск.")
     }
 
     private fun openMenu(chatId: Long) {

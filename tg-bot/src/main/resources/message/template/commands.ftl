@@ -11,7 +11,6 @@
 /add_income - Добавить доход
 /add_expense - Добавить расход
 /search_transactions - Найти транзакцию
-/edit_transaction - Изменить транзакцию
 /delete_transaction - Удалить транзакцию
 
 📊 <b>Отчёты</b>
