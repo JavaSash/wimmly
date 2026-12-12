@@ -21,13 +21,9 @@ enum class BotErrors(val msg: String) {
     AMOUNT_EXPRESSION_TOO_COMPLEX("Выражение слишком длинное или сложное. Сократите его и попробуйте ещё раз."),
     AMOUNT_SHOULD_BE_POSITIVE("Сумма после округления должна быть больше нуля"),
     AMOUNT_SHOULD_BE_SMALLER("Сумма не должна превышать $MAX_AMOUNT"),
-    TRX_ID_NOT_NUMBER("Номер транзакции должен быть числом"),
 
     // String errors
     TOO_LONG_COMMENT("Комментарий должен быть короче $COMMENT_MAX_LENGTH символов"),
-
-    // Logic errors
-    TRX_ID_NOT_EXIST("Нет транзакции с таким номером"),
 
     UNKNOWN("Пу-пу-пу. Вы что-то нажали и всё сломалось.\nОткройте главное меню командой /menu и попробуйте снова")
 }

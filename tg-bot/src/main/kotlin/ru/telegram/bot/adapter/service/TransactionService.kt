@@ -25,8 +25,6 @@ class TransactionService(
     fun getTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> =
         txClient.getTransactionsWithFilters(rq)
 
-    fun isExist(chatId: Long, displayId: Long): Boolean = txClient.isExist(chatId, displayId)
-
     fun getUserTransactionByDisplayId(chatId: Long, displayId: Long): TransactionRs? =
         txClient.getTransactionsWithFilters(
             rq = TransactionSearchRq(

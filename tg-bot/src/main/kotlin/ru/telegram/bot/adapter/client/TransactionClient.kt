@@ -28,9 +28,6 @@ interface TransactionClient {
         @SpringQueryMap pageable: Pageable
     ): TransactionSearchPage
 
-    @GetMapping("/api/transaction/exist/user/{userId}/{displayId}")
-    fun isExist(@PathVariable userId: Long, @PathVariable displayId: Long): Boolean
-
     @DeleteMapping("/api/transaction/user/{userId}/{displayId}")
     fun deleteByDisplayId(@PathVariable userId: Long, @PathVariable displayId: Long)
 }
