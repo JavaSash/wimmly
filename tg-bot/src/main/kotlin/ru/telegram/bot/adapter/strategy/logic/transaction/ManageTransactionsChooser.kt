@@ -14,14 +14,14 @@ import ru.telegram.bot.adapter.strategy.logic.common.CallbackChooser
 import ru.telegram.bot.adapter.strategy.logic.common.inlineScreen
 
 @Component
-class SearchTransactionsChooser(
+class ManageTransactionsChooser(
     private val searchContextRepository: SearchContextRepository,
     private val publisher: ApplicationEventPublisher
 ) : CallbackChooser {
 
     override fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery): ExecuteStatus? {
         if (callbackQuery.data != SearchFilterAction.FIND.callbackData) return null
-        val source = callbackQuery.inlineScreen(chatId, StepCode.SEARCH_TRANSACTIONS) ?: return ExecuteStatus.NOTHING
+        val source = callbackQuery.inlineScreen(chatId, StepCode.MANAGE_TRANSACTIONS) ?: return ExecuteStatus.NOTHING
         publisher.publishEvent(TgSearchResultsActionEvent(source, SearchTransition.FIND, page = 0))
         return ExecuteStatus.HANDLED
     }

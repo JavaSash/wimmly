@@ -203,7 +203,7 @@ class ApplicationListener(
                     messageService.deliverSearchPage(source.chatId, result.page)
                 }
                 chatContextRepository.advanceCallbackStep(
-                    source.chatId, source.step, pending, target, delivered.token, StepCode.SEARCH_TRANSACTIONS.name
+                    source.chatId, source.step, pending, target, delivered.token, StepCode.MANAGE_TRANSACTIONS.name
                 )
             }
         }

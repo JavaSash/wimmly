@@ -6,7 +6,7 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.strategy.stepper.common.SearchStep
 
 @Component
-internal class SearchTransactionsStep : SearchStep {
+internal class ManageTransactionsStep : SearchStep {
 
     override fun getNextStep(action: SearchTransition): StepCode? =
         StepCode.SEARCH_RESULTS.takeIf { action == SearchTransition.FIND }

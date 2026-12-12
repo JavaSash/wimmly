@@ -63,7 +63,7 @@ class SelectCategoryRepository(
         logger.info { "$$$ Try to get categories for chat: $chatId and flow: $flowCtx" }
 
         val txType = when (flowCtx) {
-            StepCode.SEARCH_TRANSACTIONS.name -> searchContextRepository.findById(chatId)?.type
+            StepCode.MANAGE_TRANSACTIONS.name -> searchContextRepository.findById(chatId)?.type
             StepCode.ADD_INCOME.name, StepCode.ADD_EXPENSE.name -> transactionDraftRepository.getTransactionDraft(chatId)?.type
             else -> INCOME
         } ?: INCOME // impossible

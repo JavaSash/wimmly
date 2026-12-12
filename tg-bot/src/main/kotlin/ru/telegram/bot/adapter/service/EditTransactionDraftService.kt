@@ -52,7 +52,7 @@ class EditTransactionDraftService(
 
         draftRepository.clearDialogState(chatId)
         searchRepository.clearTrxId(chatId)
-        contextRepository.updateFlowContext(chatId, StepCode.SEARCH_TRANSACTIONS.name)
+        contextRepository.updateFlowContext(chatId, StepCode.MANAGE_TRANSACTIONS.name)
         return true
     }
 

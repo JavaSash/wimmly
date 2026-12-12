@@ -13,7 +13,7 @@ internal object BotMenu {
     val main = mapOf(
         "Добавить доход" to BotCommand.ADD_INCOME,
         "Добавить расход" to BotCommand.ADD_EXPENSE,
-        "Найти транзакции" to BotCommand.SEARCH_TRANSACTIONS,
+        "Управление транзакциями" to BotCommand.MANAGE_TRANSACTIONS,
         "Баланс" to BotCommand.BALANCE,
         REPORTS_BUTTON to null,
         "Справка" to BotCommand.HELP,

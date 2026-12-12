@@ -12,7 +12,7 @@ import ru.telegram.bot.adapter.utils.Constants.Transaction.UNKNOWN_CATEGORY
 import ru.telegram.bot.adapter.utils.formatDate
 
 @Repository
-class SearchTransactionsRepository(
+class ManageTransactionsRepository(
     private val searchContextRepository: SearchContextRepository,
     private val categoryRepository: SelectCategoryRepository
 ) : AbstractRepository<SearchTransactionsDto>() {

@@ -10,7 +10,7 @@
 💰 <b>Транзакции</b>
 /add_income - Добавить доход
 /add_expense - Добавить расход
-/search_transactions - Найти транзакцию
+/manage_transactions - Управление транзакциями
 
 📊 <b>Отчёты</b>
 /balance - Показать баланс

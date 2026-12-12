@@ -15,7 +15,7 @@ class EnterSearchPeriodStep(
     override fun getNextStep(chatId: Long): StepCode {
         val nextStep = if (searchContextRepository.findById(chatId)?.dateTo == null) {
             StepCode.ENTER_SEARCH_PERIOD
-        } else StepCode.SEARCH_TRANSACTIONS
+        } else StepCode.MANAGE_TRANSACTIONS
 
         return errorService.resolveNextStep(chatId, nextStep)
     }

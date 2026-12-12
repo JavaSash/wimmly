@@ -13,14 +13,14 @@ import ru.telegram.bot.adapter.service.UserService
 import ru.telegram.bot.adapter.strategy.command.common.AbstractCommand
 
 @Component
-class SearchTransactionsCommand(
+class ManageTransactionsCommand(
     chatContextRepository: ChatContextRepository,
     userService: UserService,
     applicationEventPublisher: ApplicationEventPublisher,
     transactionDraftRepository: TransactionDraftRepository,
     searchContextRepository: SearchContextRepository
 ) : AbstractCommand(
-    BotCommand.SEARCH_TRANSACTIONS, chatContextRepository, applicationEventPublisher, userService,
+    BotCommand.MANAGE_TRANSACTIONS, chatContextRepository, applicationEventPublisher, userService,
     transactionDraftRepository,
     searchContextRepository
 ) {
@@ -31,6 +31,6 @@ class SearchTransactionsCommand(
         val chatId = chat.id
         chatContextRepository.clearDialogState(chatId)
         searchContextRepository.clearDialogState(chatId)
-        chatContextRepository.updateFlowContext(chatId, StepCode.SEARCH_TRANSACTIONS.name)
+        chatContextRepository.updateFlowContext(chatId, StepCode.MANAGE_TRANSACTIONS.name)
     }
 }

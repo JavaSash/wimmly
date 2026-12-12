@@ -37,7 +37,7 @@ class SelectCategoryChooser(
 
         if (category != null) {
             when(flowCtx) {
-                StepCode.SEARCH_TRANSACTIONS.name -> searchContextRepository.updateCategory(chatId, category.code)
+                StepCode.MANAGE_TRANSACTIONS.name -> searchContextRepository.updateCategory(chatId, category.code)
                 StepCode.ADD_INCOME.name, StepCode.ADD_EXPENSE.name -> transactionDraftRepository.updateCategory(chatId, category.code)
                 else -> {
                     logger.error { "$$$ Unsupported flow: $flowCtx for SelectCategoryChooser logic" }

@@ -38,7 +38,7 @@ class ShowTransactionsRepository(
         logger.debug { "$$$ [ShowTransactionsRepository] found search context: $searchCtx for flow: $flowCtx" }
 
         val transactions: List<TransactionRs> = when (flow) {
-            StepCode.SEARCH_TRANSACTIONS -> {
+            StepCode.MANAGE_TRANSACTIONS -> {
                 transactionService.getTransactionsWithFilters(
                     rq = TransactionSearchRq(
                         type = searchCtx.type,

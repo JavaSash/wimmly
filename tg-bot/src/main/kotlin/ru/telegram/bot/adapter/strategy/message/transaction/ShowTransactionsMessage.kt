@@ -14,7 +14,7 @@ class ShowTransactionsMessage(messageWriter: MessageWriter) : AbstractSendMessag
     companion object : KLogging()
 
     override fun replyButtons(chatId: Long, data: ShowTransactionsDto?): List<ReplyMarkupDto> =
-        if (data?.flow == StepCode.SEARCH_TRANSACTIONS) BotMenu.mainButtons else emptyList()
+        if (data?.flow == StepCode.MANAGE_TRANSACTIONS) BotMenu.mainButtons else emptyList()
 
     /**
      * @param data - income msg from MessageContext.getMessage()

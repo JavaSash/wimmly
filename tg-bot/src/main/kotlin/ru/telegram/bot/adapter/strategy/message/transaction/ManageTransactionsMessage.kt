@@ -8,7 +8,7 @@ import ru.telegram.bot.adapter.strategy.dto.SearchTransactionsDto
 import ru.telegram.bot.adapter.strategy.message.common.AbstractSendMessage
 
 @Component
-class SearchTransactionsMessage(messageWriter: MessageWriter) : AbstractSendMessage<SearchTransactionsDto>(messageWriter) {
+class ManageTransactionsMessage(messageWriter: MessageWriter) : AbstractSendMessage<SearchTransactionsDto>(messageWriter) {
 
     override fun inlineButtons(chatId: Long, data: SearchTransactionsDto?): List<MarkupDataDto> =
         SearchFilterAction.entries.filter {

@@ -16,7 +16,7 @@ class SelectCategoryStep(
         val context = chatContextRepository.getUser(chatId)
         val nextStep = when (context?.flowContext) {
             StepCode.ADD_INCOME.name, StepCode.ADD_EXPENSE.name -> StepCode.ENTER_AMOUNT // add transaction flow
-            StepCode.SEARCH_TRANSACTIONS.name -> StepCode.SEARCH_TRANSACTIONS
+            StepCode.MANAGE_TRANSACTIONS.name -> StepCode.MANAGE_TRANSACTIONS
             else -> null // todo error?
         }
         return errorService.resolveNextStep(context = context, onSuccessStep = nextStep)

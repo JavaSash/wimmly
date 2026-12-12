@@ -37,7 +37,7 @@ class SearchResultsChooser(private val publisher: ApplicationEventPublisher) : C
         val screen = callbackQuery.inlineScreen(chatId, step) { SearchPageCallbackCodec.token(callback, it) }
             ?: return ExecuteStatus.NOTHING
         val event: Any = when (callback.action) {
-            SearchPageAction.FILTERS -> TgStepMessageEvent(chatId, StepCode.SEARCH_TRANSACTIONS, screen)
+            SearchPageAction.FILTERS -> TgStepMessageEvent(chatId, StepCode.MANAGE_TRANSACTIONS, screen)
             SearchPageAction.MENU -> TgStepMessageEvent(chatId, StepCode.MAIN_MENU, screen)
             SearchPageAction.PREV -> TgSearchResultsActionEvent(screen, SearchTransition.PAGE, callback.page - 1)
             SearchPageAction.OPEN -> TgOpenSearchCardEvent(screen, callback.page, checkNotNull(callback.displayId))
