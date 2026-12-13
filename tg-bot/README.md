@@ -29,7 +29,7 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 ### Как выполняется диалог
 
 1. [TelegramConsumer](src/main/kotlin/ru/telegram/bot/adapter/api/TelegramConsumer.kt) получает обновление. Зарегистрированная команда запускает сценарий через `TgStepMessageEvent`. [ReceiverService](src/main/kotlin/ru/telegram/bot/adapter/service/ReceiverService.kt) направляет нажатия кнопок меню в эти же обработчики, а ввод внутри сценария привязывает к текущему `step_code`. Inline-кнопки сценариев принимаются только с актуального сообщения или с актуальным токеном черновика.
-2. [ApplicationListener](src/main/kotlin/ru/telegram/bot/adapter/service/ApplicationListener.kt) обрабатывает `TgStepMessageEvent`: сохраняет новый шаг через `ChatContextRepository.updateUserStep` и вызывает `MessageService`. Переходы между шагами оформляйте через событие или возвращаемый `StepCode`.
+2. [ApplicationListener](src/main/kotlin/ru/telegram/bot/adapter/service/ApplicationListener.kt) обрабатывает `TgStepMessageEvent`. Для обычного перехода он сохраняет выбранный шаг через `ChatContextRepository.updateUserStep` и вызывает `MessageService`. Для защищённых inline-переходов слушатель может сначала доставить экран и затем зафиксировать шаг вместе с токеном сообщения.
 3. [MessageService](src/main/kotlin/ru/telegram/bot/adapter/service/MessageService.kt) формирует и отправляет ответ через `MessageContext` и `TelegramClient`. При `botPause = false` после отправки вызывается `StepContext.next`. При `botPause = true` следующий шаг вычисляется после обработки входящего ответа через `LogicContext`.
 4. [StepContext](src/main/kotlin/ru/telegram/bot/adapter/strategy/StepContext.kt) вызывает `getNextStep(chatId)` у подходящего `Step`. Возврат `null` завершает цепочку переходов. Для очистки контекста, черновика транзакции и параметров поиска верните `StepCode.FINAL`, как в `BalanceStep`.
 
@@ -50,6 +50,42 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 [TelegramConfig](src/main/kotlin/ru/telegram/bot/adapter/config/TelegramConfig.kt) автоматически индексирует Spring-бины сообщений и обработчиков по `StepCode`. Для одного шага используйте по одной реализации каждого вида стратегии. Для шагов и поставщиков данных берётся первое совпадение, а для карт стратегий дублирующий ключ перезаписывается. При переименовании `StepCode` учтите его строковое хранение в `step_code` и `error_step`, а для кодов сценариев также в `flow_context`.
 
+### State machine и ответственность компонентов
+
+#### Обработка ввода и переходы
+
+| Компонент | Ответственность |
+| --- | --- |
+| `StepCode` | Обозначает состояние диалога, задаёт тип ответа и признак ожидания ввода `botPause`. |
+| `TelegramConsumer`, `ReceiverService` | Принимают обновление Telegram, распознают команду или передают ввод в обработку с контекстом текущего шага. |
+| `Command` | Подготавливает данные сценария и инициирует вход в его первый шаг. |
+| `ApplicationListener` | Координирует обработку ввода, проверку актуальности callback, запрос следующего шага, фиксацию перехода и доставку ответа. Правила выбора маршрута остаются в стратегиях `Step`. |
+| `LogicContext` | Находит обработчик по шагу и виду ввода. Для кнопок входа в сценарий распознаёт обработчик по префиксу callback. |
+| `MessageChooser`, `CallbackChooser` | Проверяют ввод, выполняют логику текущего шага, при необходимости вызывают профильный сервис, сохраняют результат и возвращают управление вызывающему компоненту. |
+| `StepContext` | Находит подходящую стратегию `Step` и запрашивает у неё следующий шаг. |
+| `Step` | Определяет следующий `StepCode` по результату обработки, состоянию диалога или действию. На автоматическом шаге может вызвать профильный сервис без участия `Chooser`. |
+| `ErrorService` | Сохраняет ошибку и шаг возврата. Помогает стратегии шага выбрать переход к `ERROR` и восстановить диалог после показа ошибки. |
+
+#### Данные и ответ пользователю
+
+| Компонент | Ответственность |
+| --- | --- |
+| Профильный сервис | Выполняет операцию сценария, например сохранение транзакции. Связанные изменения локальных данных выполняет атомарно. Сетевые вызовы выполняет вне транзакции БД. |
+| Репозитории в `repository/` | Читают и записывают контекст, черновик и фильтры. При защищённом переходе проверяют ожидаемое состояние при записи. |
+| Поставщики данных в `strategy/data/` | Подготавливают модель ответа для шага. Для постраничной выдачи загружают запрошенную страницу. |
+| `MessageContext` | Выбирает стратегию по `StepCode`, получает данные от поставщика или принимает готовую модель и собирает ответ. |
+| Стратегия `Message` | Формирует текст, кнопки и при необходимости файл. За отправку отвечает `MessageService`. |
+| `MessageService` | Доставляет ответ через Telegram, обрабатывает идентификатор отправленного сообщения и при `botPause = false` запрашивает продолжение через `StepContext`. |
+
+#### Эталонный пример — вопрос о комментарии
+
+1. На шаге `ASK_COMMENT` слушатель передаёт актуальный callback через `LogicContext` в [AskCommentChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/AskCommentChooser.kt).
+2. Обработчик сохраняет ответ «Да» или «Нет» в `accept` и возвращает `ExecuteStatus.FINAL`. Для неизвестного ответа он возвращает `NOTHING` без изменения данных.
+3. После `FINAL` слушатель вызывает `StepContext.next`. [AskCommentStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/AskCommentStep.kt) читает `accept` и выбирает `ENTER_COMMENT` для «Да» или `CREATE_TRANSACTION` для «Нет». Если ответ отсутствует, стратегия возвращает `null`.
+4. Слушатель применяет выбранный переход и вызывает `MessageService`.
+
+**Правило для Chooser.** Обработчик не зависит от `ApplicationEventPublisher`, не публикует события управления диалогом, не вызывает `ApplicationListener` или `StepContext`, не выбирает и не записывает следующий шаг и не инициирует отправку сообщений. Это правило действует и при делегировании работы сервису. В существующих сценариях поиска и редактирования встречается публикация событий из `Chooser`. При расширении сценариев ориентируйтесь на пример выше.
+
 ### Как добавить команду
 
 1. Добавьте значение в [BotCommand](src/main/kotlin/ru/telegram/bot/adapter/dto/enums/BotCommand.kt). Поле `command` содержит имя без `/`, поле `desc` — описание. Добавьте соответствующий начальный `StepCode`.
@@ -69,7 +105,9 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 
 - Для текста и reply-клавиатуры реализуйте `MessageChooser` в классе `<ИмяШага>Chooser` с `@Component`. Прочитайте нужные поля из объекта Telegram `Message`, проверьте ввод и запишите результат в состояние сценария. Для reply-клавиатуры задайте кнопки через `replyButtons()`; например, текст кнопки приходит как текст сообщения.
 - Для inline-клавиатуры переопределите `inlineButtons()` в стратегии сообщения. `MessageService` группирует кнопки по `rowPos`, показывает `MarkupDataDto.text` и передаёт `MarkupDataDto.callbackData`, которое по умолчанию равно подписи. Для категории укажите русское описание в `text` и английский код в `callbackData`. Например, кнопка «Еда» передаёт `FOOD`, и [SelectCategoryChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/SelectCategoryChooser.kt) проверяет и сохраняет этот код.
-- `ExecuteStatus.FINAL` у callback означает, что слушатель может вызвать `getNextStep`. Для `NOTHING` слушатель сейчас выбрасывает исключение. Если ошибочный callback должен показать сообщение и повторить вопрос, запишите ошибку через `ErrorService.logError`, верните `FINAL` и разрешите переход через `ErrorService.resolveNextStep`.
+- `ExecuteStatus.FINAL` разрешает слушателю запросить следующий шаг через `StepContext`. Это статус обработки callback. Отдельное значение `StepCode.FINAL` обозначает шаг очистки диалога.
+- При `ExecuteStatus.NOTHING` слушатель сообщает о недоступности кнопки и оставляет текущий шаг. При `ExecuteStatus.HANDLED` обработка уже завершена, поэтому слушатель пропускает обычный вызов `StepContext.next`.
+- Если ошибочный callback должен показать сообщение и повторить вопрос, запишите ошибку через `ErrorService.logError`, верните `FINAL` и разрешите переход через `ErrorService.resolveNextStep`.
 - Для ошибок ввода используйте подходящий подкласс `ValidationException`. Обработчик сохраняет ошибку и код текущего шага через `ErrorService.logError`, как в [EnterAmountChooser](src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/EnterAmountChooser.kt). [EnterAmountStep](src/main/kotlin/ru/telegram/bot/adapter/strategy/stepper/transaction/EnterAmountStep.kt) вызывает `resolveNextStep(chatId, onSuccessStep)`. При ошибке бот отправляет сообщение шага `ERROR`, а `ErrorStep` очищает данные ошибки и возвращает пользователя к исходному шагу.
 
 ### Пример автоматического шага CreateTransactionStep
@@ -90,6 +128,11 @@ docker compose -f tg-bot/bot-pg-docker-compose.yml up -d
 - Используйте тесты в `tg-bot/src/test` как образцы. `AddIncomeCommandTest` проверяет подготовку, `EnterAmountChooserTest` и `EnterAmountStepTest` — ввод и переход, `SelectCategoryMessageTest` — разметку кнопок. Для репозиторных тестов нужен Docker с поддержкой Testcontainers.
 - В локальном боте проверьте запуск команды, переходы после текста или кнопки, повтор вопроса при неверном вводе, завершение и повторный запуск сценария. Для команды, которая пишет данные, проверьте результат в бэкенде.
 
+### Подход к выбору UI\UX решений ввода\вывода
+
+- Reply Keyboard — постоянная навигация между основными функциями бота.
+- Inline Keyboard — все действия внутри выбранного сценария, включая фильтры, выбор значений, подтверждения и переходы между экранами.
+- Текстовый ввод — только когда пользователю действительно нужно ввести данные: сумму, дату, комментарий
 
 ### Users flow
 #### Общее

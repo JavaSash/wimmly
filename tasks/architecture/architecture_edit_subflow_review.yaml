@@ -1,0 +1,95 @@
+version: "1.1"
+project: JavaSash/wimmly
+task_reference: tasks/implemented/011_unify_edit_subflow.yaml
+title: "Ревью единого редактирования транзакции"
+objective: "Обеспечить один механизм изменения и сохранения с безопасным возвратом в оба источника."
+scope: "Telegram-адаптер, изменения задачи 011 относительно b536a9b."
+status: NEEDS_VALIDATION
+current_architecture: "Chooser разбирает ввод, StepContext делегирует выбор шагу, ApplicationListener координирует переход, MessageService доставляет экран."
+verified_facts:
+  - "Оба входа вызывают транзакционный startEdit. Общий save проверяет UUID и владельца ответа PUT."
+  - "В поиске экран доставляется до фиксации. После создания транзакции шаг фиксируется до доставки, а токен записывается отдельным событием."
+  - "При потере черновика в поле поиска restart сохраняет поле. Повтор отмены снова вызывает restart."
+  - "SearchResultsRepository заново читает выдачу по фильтрам и отступает с пустой страницы."
+  - "TransactionCardChooserTest ожидает FINAL и прямую инициализацию. Реализация публикует событие и возвращает HANDLED."
+constraints:
+  - "Сохранить StepContext, проверку владельца, callback guards, API budget и flow_context до 50 символов."
+nonfunctional_requirements:
+  - "Изменять локальные данные атомарно. Выполнять REST и Telegram вне транзакции БД."
+acceptance_criteria:
+  - "Оба входа поддерживают четыре поля, отмену, сохранение и восстановление после потери данных."
+  - "Повтор callback не повторяет подтверждённую запись. Неопределённый ответ допускает явный повтор или отмену."
+assumptions:
+  - "После создания сохраняется существующий возврат в меню с обновлённой карточкой при успехе."
+open_questions: []
+blockers:
+  - "Нужны исправление выхода из потерянного черновика и проверка восстановления при сбое доставки."
+  - "Тесты содержат устаревшие ссылки и несовместимые ожидания."
+alternatives:
+  - name: "Обычный FINAL"
+    description: "Вернуть стандартное определение шага после Chooser."
+    advantages: ["Совместим с прежним тестом."]
+    disadvantages: ["Без изменения границы транзакции черновик и шаг фиксируются раздельно."]
+  - name: "Типизированное намерение и защищённая доставка"
+    description: "Сохранить HANDLED и использовать общую последовательность входа с разными проверками источника."
+    advantages: ["Один выбор шага, единая точка фиксации."]
+    disadvantages: ["Нужно проверить контракт события и освобождение резервирования."]
+recommended_approach:
+  summary: "Оставить события и объединить подготовку, доставку и фиксацию редактора."
+  rationale: "Сохраняет существующую архитектуру и исключает повторное разрешение перехода после ошибки."
+  components: [TransactionCardChooser, StepContext, ApplicationListener, EditTransactionService, EditTransactionDraftService, MessageService]
+  data_and_control_flow: "Проверка источника и владельца, выбор шага, подготовка модели, защищённая доставка, условная фиксация шага, flow, токена и черновика."
+  contract_and_data_changes:
+    - "Сохранить компактный формат. Достаточно Boolean для результата условной фиксации. TransactionUnavailable может принимать msg по принятому стилю."
+  implementation_constraints:
+    - "Не смешивать обработку ошибок загрузки и доставки. Не перехватывать ошибку слушателя как ошибку чтения транзакции."
+  architectural_invariants:
+    - "Выбор назначения принадлежит шагам через StepContext. Ровно один обработчик завершает callback."
+  component_responsibilities:
+    - component: Chooser
+      responsibilities: ["Проверить ввод и передать намерение."]
+      excluded_responsibilities: ["Выбирать шаг и интерпретировать ошибки Telegram."]
+    - component: ApplicationListener
+      responsibilities: ["Запросить переход и координировать доставку и фиксацию."]
+      excluded_responsibilities: ["Вычислять маршрут по бизнес-правилам."]
+    - component: EditTransactionService
+      responsibilities: ["Применять выбранный переход атомарно с черновиком, проверять результат сохранения."]
+      excluded_responsibilities: ["Выбирать следующий StepCode."]
+  permitted_interactions: ["Chooser публикует событие. Listener вызывает StepContext, сервисы редактирования и доставки."]
+  state_transitions:
+    - transition: "TRANSACTION_CARD или SEARCH_RESULT_CARD → EDIT_TRANSACTION"
+      owner: "StepContext и соответствующий Step"
+      conditions: ["Владелец проверен, резервирование актуально, экран доставлен."]
+    - transition: "EDIT_TRANSACTION → SEARCH_RESULTS"
+      owner: "EditTransactionStep через StepContext"
+      conditions: ["Подтверждённое сохранение или отмена, включая выход при недоступном черновике."]
+  failure_recovery_and_retries:
+    - "При потере черновика убрать активное поле, сохранив страницу. Дать работающую отмену без PUT."
+    - "При ошибке входа освободить только собственное резервирование. Не менять новый диалог."
+    - "После успешного PUT при сбое показа выдачи повторять показ без PUT."
+trade_offs: ["После доставки с конфликтом фиксации возможен экран с неактивными кнопками. Его callback должен отклоняться."]
+risks:
+  - scenario: "Тайм-аут PUT после применения"
+    impact: "Клиент не знает, сохранены ли данные."
+    mitigation: "Сохранить черновик и явно сообщить неопределённость. Отмена не откатывает уже выполненную запись."
+  - scenario: "Повторное резервирование карточки при параллельной обработке"
+    impact: "Постоянный маркер TRANSACTION_CARD не различает две попытки."
+    mitigation: "Если обработка одного чата параллельна, проверять уникальный токен попытки."
+future_risks: ["Раздельные протоколы доставки увеличат вероятность расхождения восстановления при следующем изменении карточек."]
+validation:
+  - activity: "Удалить черновик в каждом поле поиска и нажать отмену."
+    expected_result: "Достижим возврат к выдаче без PUT."
+    required_before_approval: true
+  - activity: "Имитировать ошибку Telegram на входе и повторить callback."
+    expected_result: "Нет повторной маршрутизации и зависшего состояния, доступен повтор."
+    required_before_approval: true
+  - activity: "Проверить контракт Chooser и Listener, повтор callback, 404, тайм-аут и сбой выдачи после PUT."
+    expected_result: "Один переход, нет ложного успеха и повторной подтверждённой записи."
+    required_before_approval: true
+  - activity: "Изменить категорию или дату последней записи страницы за пределы фильтра."
+    expected_result: "Выдача обновлена, пустая последняя страница заменена предыдущей."
+    required_before_approval: true
+reconsideration_conditions: ["Если требуется автоматическое восстановление после падения процесса между PUT и локальной фиксацией, потребуется отдельное решение."]
+human_approval:
+  approved: false
+  notes: ""

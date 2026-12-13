@@ -1,0 +1,82 @@
+version: "1.1"
+project: wimmly
+task_reference: tasks/implemented/011_unify_edit_subflow.yaml
+title: "011. Граница исполнения перехода редактора"
+objective: "Сохранить единый редактор и убрать правила его работы из ApplicationListener."
+scope: "Ревью рабочего дерева относительно b536a9b. Вход 011.1 и исполнение 011.2. Остальной поиск не менять."
+status: READY_FOR_APPROVAL
+current_architecture: "Step выбирает target. StepMessage.applyTransition, deliverEditor и deliverTransition дополнительно интерпретируют результат и строят ответ редактора."
+verified_facts:
+  - "В HEAD EditTransactionService и MenuStateService уже были зависимостями внутренних слушателей. Добавлены EditTransactionDraftService и EditTransactionMessage. Все четыре внедрены во внешний класс."
+  - "В service/ApplicationListener.kt строки 126–165 проверяют SAVE/CANCEL и MAIN_MENU, вызывают saved напрямую и создают EditTransactionState. StepCode повторно не вычисляется."
+  - "StepTransition допускает одновременное задание edit и editor. Сейчас приоритет имеет editor."
+  - "В истории нет отдельного коммита 011.1. Тестовые исходники не компилируются по результатам последней сборки."
+constraints: ["AGENTS.md", "Контракт Chooser неизменен", "Сохранить протокол входа architecture_edit_entry_transition.yaml и компактное состояние."]
+nonfunctional_requirements: ["Без сети в транзакции БД", "Старая кнопка не меняет данные", "Подтверждённое сохранение не повторяется после сбоя Telegram."]
+acceptance_criteria:
+  - "В изменённой части слушателя отсутствуют EditAction, EditTransactionState, EditTransactionMessage, EditTransactionDraftService и выбор способа исполнения по target."
+  - "Оба источника используют одинаковый протокол. Добавление поля редактора не требует изменения слушателя."
+  - "Один вызов стратегии на ввод. Доставка под резервом до финальной фиксации. Подтверждение PUT фиксируется до доставки."
+assumptions: ["Сравнение с HEAD охватывает несколько итераций 011. Отдельная согласованная спецификация 011.2 в tasks/architecture отсутствует."]
+open_questions: []
+blockers: []
+alternatives:
+  - name: "Полностью переписать 011"
+    description: "Восстановить исходную реализацию и повторить вход и выход."
+    advantages: ["Можно пересмотреть все границы сразу."]
+    disadvantages: ["Придётся повторить защиту входа и исправления обоих Chooser."]
+    risks: ["Возврат старых дефектов и потеря смешанных правок."]
+  - name: "Локально пересобрать применение перехода"
+    description: "Сохранить резервы, стратегии и локальные транзакции. Исправить интеграцию со слушателем."
+    advantages: ["Меньше повторных изменений и проверяемые границы."]
+    disadvantages: ["Нужно уточнить внутренний результат Step."]
+    risks: ["Перенос выбора маршрута в сервис при механическом переносе deliverEditor."]
+recommended_approach:
+  summary: "Оставить координацию в StepMessage. Использовать уже имеющийся EditTransactionService как единственную профильную зависимость редактора."
+  rationale: "Выбор назначения и формы перехода остаётся у Step. Для подготовки и записи уже есть профильные сервисы."
+  components: [StepContext, Step, ApplicationListener, EditTransactionService, EditTransactionDraftService, MenuStateService, MessageContext, MessageService]
+  data_and_control_flow: "Chooser → StepContext → один вариант перехода → Listener резервирует → профильный сервис готовит данные → Listener вызывает MessageService → Listener инициирует фиксацию через профильный сервис."
+  contract_and_data_changes:
+    - "Вместо пары nullable edit/editor задать взаимоисключающие варианты StepTransition. Для редактора отличать вход, обновление экрана, выход в меню и возврат на страницу. Назначение выхода определяется вариантом. Данные не содержат исполняемого кода."
+    - "Подготовленный результат несёт модель ответа и данные для фиксации. Сохранение либо отмену интерпретирует EditTransactionService. Для подтверждения в меню использовать готовую модель через MessageContext и стратегию сообщения."
+  implementation_constraints:
+    - "Сначала согласовать форму результата и показать один вертикальный проход от ввода до фиксации. Затем распространить на остальные действия."
+    - "Не создавать второй диспетчер, отдельный Listener или события из Chooser. Не переносить deliverEditor целиком в сервис."
+  architectural_invariants: ["Слушатель знает протокол исполнения, Step выбирает маршрут, сервис не отправляет сообщения."]
+  component_responsibilities:
+    - component: Step
+      responsibilities: ["Определить единственный вариант и назначение."]
+      excluded_responsibilities: ["REST, запись и доставка."]
+    - component: ApplicationListener
+      responsibilities: ["Резерв, вызовы подготовки, доставки и фиксации, завершение callback."]
+      excluded_responsibilities: ["Разбор действия редактора, построение состояния, прямой вызов конкретного Message."]
+    - component: EditTransactionService
+      responsibilities: ["Подготовка снимка и операции, делегирование локальной фиксации существующим транзакционным сервисам."]
+      excluded_responsibilities: ["Выбор следующего шага, StepContext, доставка."]
+  permitted_interactions: ["Listener → MessageService → MessageContext → стратегия", "Listener → EditTransactionService → EditTransactionDraftService или MenuStateService для уже выбранной операции."]
+  state_transitions:
+    - transition: "Карточка → EDIT_TRANSACTION → экран поля или превью → MAIN_MENU либо SEARCH_RESULTS"
+      owner: "Стратегии карточек и EditTransactionStep"
+      conditions: ["Владелец и актуальность проверены. Выход соответствует источнику."]
+  failure_recovery_and_retries:
+    - "Сохранить проверку резерва, восстановление токена, признак подтверждённого сохранения и повтор доставки. При неопределённом PUT сохранить черновик и сообщить о неопределённости."
+trade_offs: ["Одна профильная зависимость в StepMessage сохраняется. Полное устранение потребовало бы дополнительного механизма исполнения."]
+risks:
+  - scenario: "После PUT сбой выдачи."
+    impact: "Повтор записи."
+    mitigation: "Проверить повтор по сохранённому результату и отсутствие второго PUT."
+  - scenario: "Два действия с одним токеном."
+    impact: "Перезапись черновика."
+    mitigation: "Условный захват и проверка состояния под резервом."
+future_risks: ["При добавлении аналогичного сценария проверить, нужны ли общие варианты исполнения. Сейчас отдельный реестр не требуется."]
+validation:
+  - activity: "Сверить diff слушателя с критериями и проверить отсутствие неоднозначных переходов."
+    expected_result: "Нет ветвления по полям и действиям редактора, нет новых профильных зависимостей относительно HEAD."
+    required_before_approval: false
+  - activity: "До приёмки восстановить компиляцию тестов. Проверить оба входа, поля, отмену, потерю черновика, 404, тайм-аут, повтор callback и сбой Telegram после PUT."
+    expected_result: "Нет ложного успеха и повторной подтверждённой записи. Пагинация и фильтры сохранены."
+    required_before_approval: false
+reconsideration_conditions: ["Если неизменность слушателя требуется даже для нового способа доставки, отдельно согласовать расширение механизма исполнения."]
+human_approval:
+  approved: false
+  notes: ""

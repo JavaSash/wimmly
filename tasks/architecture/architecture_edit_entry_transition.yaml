@@ -1,0 +1,128 @@
+version: "1.1"
+project: JavaSash/wimmly
+task_reference: tasks/implemented/011_unify_edit_subflow.yaml
+title: "Повторное ревью 011. Атомарный вход в редактор из обеих карточек"
+objective: "Закрыть ARCH-03 и ARCH-04 при сохранении контракта Chooser и правил AGENTS.md."
+scope: "Вход EDIT из карточки создания и карточки поиска. Замечания по выходу и регрессионным тестам рассматриваются отдельно."
+status: READY_FOR_APPROVAL
+current_architecture: "Снимок рабочего дерева относительно b536a9b. CallbackMessage владеет TgReceivedCallbackEvent. LogicContext выбирает Chooser. StepContext делегирует выбор следующего шага стратегии Step. StepMessage применяет переход."
+verified_facts:
+  - "TransactionCardChooser больше не публикует событие и возвращает FINAL. Он всё ещё вызывает initialize до разрешения перехода."
+  - "В прямой ветке replaceFlow, draft и trxId фиксируются до updateUserStep и доставки. ID сообщения записывается ещё позднее через TgInlineMessageSentEvent."
+  - "Из поиска экран доставляется до фиксации. advanceCallbackStep, draft и trxId входят в одну транзакцию."
+  - "TgReceivedCallbackEvent.callback доступен после execute. card:EDIT содержит displayId. SearchPageCallbackCodec извлекает displayId, page и version."
+  - "Префикс sp: выбирает SearchResultsChooser. В БД при EDIT из поиска ожидается SEARCH_RESULT_CARD. TRANSACTION_CARD является ключом входа, а не сохранённым idle-шагом."
+  - "V1__Init.sql допускает NULL в step_code, определяет text VARCHAR(100) и flow_context VARCHAR(50). ReceiverService заменяет NULL на FINAL только при формировании события."
+  - "При потере черновика reset теперь удаляет поле и UUID, сохраняя страницу. CAS смены поля требует обновления ожиданий EditTransactionCancelTest."
+  - "EditTransactionChooser по-прежнему публикует событие возврата. EditTransactionService инициирует доставку, сброс в меню и событие из обработки ввода. Это прежние отклонения от AGENTS.md."
+constraints:
+  - "Сохранить CallbackChooser.execute, executeGuarded, MessageChooser и ExecuteStatus. Не добавлять HANDLED для входа в редактор."
+  - "Не менять бюджетный API, формат активного редактора и схему БД. Не создавать альтернативную маршрутизацию, события из Chooser, ThreadLocal или кеш по chatId."
+  - "Не расширять работу на удаление, пагинацию и иные команды. Если оценка превышает лимит 011, разделить поставку на две проверяемые части."
+nonfunctional_requirements:
+  - "Одна загрузка данных владельца на принятую попытку входа. REST и Telegram вне транзакции БД."
+  - "Конфликт не перезаписывает новый диалог. При обработанной ошибке возможен повтор."
+acceptance_criteria:
+  - "Один вызов стратегии выбора шага, одна доставка, один условный локальный commit. После commit нет обычных updateUserStep и sendMessageToBot для того же перехода."
+  - "До успешного commit новый редактор недоступен. Черновик строится из того же TransactionRs, что и доставленный экран."
+  - "Отказ проверки, ошибка доставки или откат БД не оставляют активный частичный редактор."
+assumptions:
+  - "Для прямой карточки сохраняется право открыть старую карточку при свободном диалоге. Защита от повтора относится к активному резервированию и текущему диалогу."
+  - "Сохраняется пользовательский выход через /menu при аварийном завершении процесса. Автоматическое истечение резерва не входит в 011."
+open_questions: []
+blockers: []
+alternatives:
+  - name: "Подготовить черновик в Chooser и вернуть FINAL"
+    description: "Текущая прямая ветка."
+    advantages: ["Не меняет вызовы диспетчера."]
+    disadvantages: ["Сбой после первого commit оставляет новый черновик при старом шаге."]
+  - name: "Временная запись входных данных в БД"
+    description: "Сохранять displayId и контекст возврата до FINAL и перечитывать при входе."
+    advantages: ["Вход можно читать независимо от исходного запроса."]
+    disadvantages: ["Требует очистки и различения временных и активных данных. Исходный callback уже содержит эти поля."]
+  - name: "Подготовить данные после FINAL по исходному callback"
+    description: "Использовать входные параметры в границах текущего вызова слушателя, загружать запись после резервирования."
+    advantages: ["Сохраняет контракт Chooser и исключает повторную загрузку и временный черновик."]
+    disadvantages: ["Нужно расширить контекст разрешения и исполнения перехода в существующей цепочке."]
+recommended_approach:
+  summary: "Оставить FINAL статусом. Перенести загрузку проверенной записи в подготовку уже разрешённого входа. Общий протокол защищённой доставки применить к обоим источникам."
+  rationale: "Решению Step нужен вид действия. Полная транзакция нужна только для подготовки экрана и фиксации черновика."
+  components: [ApplicationListener, LogicContext, StepContext, TransactionCardStep, SearchResultCardStep, EditTransactionService, EditTransactionDraftService, MessageService]
+  data_and_control_flow: |
+    1. В существующей обработке TgReceivedCallbackEvent сохранить исходный CallbackQuery локально. Общие чистые декодеры card: и sp: извлекают тип действия и параметры. Декодер не выбирает назначение. Допустимо повторное локальное декодирование тем же кодеком из-за неизменного контракта execute.
+    2. LogicContext выбирает Chooser. Для card: оставить TransactionCardChooser. Для sp:EDIT распознавать исходную карточку через SearchPageCallbackCodec. Не передавать SEARCH_RESULTS как источник перехода. Вынести обработку ввода карточки поиска без publisher в SearchResultCardChooser, зарегистрированный штатно по StepCode. Для остальных действий sp: сохранить прежнюю обработку. Исключить публикацию TgEditSearchCardEvent и удалить его специализированного подписчика.
+    3. Chooser проверяет структуру, автора, чат, наличие точной кнопки, положительный displayId. EDIT возвращает FINAL до claimIdleDialog, GET, initialize или изменения активного состояния. Невалидный callback возвращает NOTHING. Окончательная проверка актуальности выполняется атомарным резервированием до GET.
+    4. На FINAL слушатель один раз просит StepContext разрешить переход по источнику и действию. Сохранить выбор в TransactionCardStep и SearchResultCardStep. Для прямого EDIT не использовать прежнее правило «всё, кроме DELETE» при отсутствии проверенного действия. Для поиска сохранить EDIT_CARD. При null, ERROR или обычном переходе применять штатную семантику без запуска редактора.
+    5. Расширить результат разрешения перехода внутри StepContext/Step, только если нужен способ различить исполнение. Для обычных шагов обернуть существующий StepCode без повторного вызова Step. Для обеих карточек Step возвращает описание защищённого входа с выбранным target и параметрами запроса. Оно не содержит сервисов, функций, REST-ответа или нового состояния БД. Контракт Chooser не меняется.
+    6. В существующем StepMessage применить способ исполнения, указанный стратегией. Не проверять target == EDIT_TRANSACTION для выбора маршрута, не создавать отдельный Listener. Использовать текущий deliverTransition и общий протокол withInlineScreen с разными проверками источника.
+    7. Создать уникальный резерв. После захвата EditTransactionService один раз вызывает getUserTransactionByDisplayId, проверяет владельца и идентификатор, возвращает PreparedEdit с TransactionRs и моделью. MessageService.deliverStepScreen(chatId, target, item) возвращает messageId без ранней регистрации. Передать тот же снимок в commit.
+    8. В одном публичном @Transactional методе Spring-бина условно записать шаг, text = messageId, flow_context = EditTransactionState(id, searchPage = page).encode(), затем записать transaction_draft и search_context.trx_id. Ноль строк первого UPDATE означает конфликт, ноль строк любой последующей обязательной записи должен вызвать rollback. После успеха только подтвердить callback.
+  contract_and_data_changes:
+    - "Параметры запроса существуют только внутри обработки события. Для прямого входа нужны chatId, callbackId, messageId и displayId. Для поиска дополнительно page и версия токена."
+    - "Расширение StepContext должно оставлять текущие next для остальных вызовов. Не добавлять вторую таблицу маршрутов. Решение о защищённом входе принадлежит исходному Step."
+    - "Обобщить PreparedSearchEdit и SearchEditTransition на оба источника. Убрать ранний initialize(chatId, transaction) прямого входа и повторное чтение черновика для первой доставки."
+  implementation_constraints:
+    - "Прямой вход резервировать уникальным pending:<UUID> (44 символа) в flow_context вместо константы TRANSACTION_CARD. Предикат как у claimIdleDialog, flow_context IS NULL и фактический step_code IS NULL либо MAIN_MENU либо REPORTS. Сохранить исходный nullable step_code из БД и сравнить его при захвате, фиксации и освобождении. Не передавать подставленный FINAL из ReceiverService. До commit не менять text."
+    - "Поиск резервировать как сейчас в text через точный токен messageId:version:page и step_code = SEARCH_RESULT_CARD. Исходные фильтры оставить без изменений."
+    - "При прямом commit сравнить flow_context с уникальным резервом и исходный nullable шаг. При поисковом commit сравнить text с резервом и шагом карточки. Не применять обычный updateUserStep следом."
+    - "Сохранять проверки callback. Не разрешать старому обработчику освобождать резерв более новой попытки."
+  architectural_invariants:
+    - "Один исходный Step выбирает маршрут. Chooser и профильные сервисы не запускают переходы и доставку."
+    - "Атомарность охватывает локальный commit. Telegram не участвует в транзакции БД."
+  component_responsibilities:
+    - component: LogicContext и Chooser
+      responsibilities: ["Выбор обработчика ввода и валидация действия."]
+      excluded_responsibilities: ["Выбор назначения, загрузка черновика для входа, публикация события или доставка."]
+    - component: StepContext и Step
+      responsibilities: ["Однократное разрешение маршрута и указание способа применения."]
+      excluded_responsibilities: ["Запись состояния, доставка и вызовы бюджета при выборе маршрута."]
+    - component: ApplicationListener
+      responsibilities: ["Оркестрация резерва, подготовки, доставки и фиксации результата."]
+      excluded_responsibilities: ["Повторная маршрутизация по target или самостоятельный выбор шага."]
+    - component: EditTransactionService и EditTransactionDraftService
+      responsibilities: ["Проверка владельца до доставки и атомарная фиксация уже выбранного перехода отдельным вызовом."]
+      excluded_responsibilities: ["StepContext, управление Telegram и запросы по сети внутри транзакции."]
+  permitted_interactions: ["Listener → LogicContext → Chooser → FINAL → Listener → StepContext → Step → Listener → подготовка → MessageService → локальная фиксация."]
+  state_transitions:
+    - transition: "TRANSACTION_CARD → EDIT_TRANSACTION"
+      owner: TransactionCardStep
+      conditions: ["Подтверждённое действие EDIT. Свободный диалог проверяется при захвате."]
+    - transition: "SEARCH_RESULT_CARD → EDIT_TRANSACTION"
+      owner: SearchResultCardStep
+      conditions: ["EDIT_CARD, актуальный токен сообщения и страница."]
+  failure_recovery_and_retries:
+    - "При отказе захвата не загружать данные и не отправлять экран. Ответить о недоступности кнопки."
+    - "При отсутствии записи, чужом владельце, ошибке загрузки, Telegram или откате локального commit условно освободить только собственный резерв. Прямой вход возвращает flow_context в NULL, поиск восстанавливает прежний text."
+    - "После доставки и конфликта фиксации новый messageId не регистрируется. Кнопки такого экрана отклоняются. Ошибка подтверждения callback после commit не откатывает уже активный редактор."
+    - "При неизвестном результате commit сначала проверить сохранённый шаг и messageId. Не перезаписывать состояние без сравнения резерва."
+trade_offs:
+  - "Проверка владельца происходит после FINAL до доставки. Это изменение прежнего ожидания TransactionCardChooserTest. Оно исключает двойной GET при неизменном ExecuteStatus."
+  - "Проверка displayId перед сохранением в текущем diff добавляет отдельное сетевое чтение. Она не доказывает актуальность версии черновика."
+risks:
+  - scenario: "После подтверждённого PUT локальная запись маркера возврата падает."
+    impact: "Повтор сохранения может отправить PUT ещё раз. Это отдельное окно от ошибки доставки после записи маркера."
+    mitigation: "Проверить отдельным отказом. Не обещать exactly-once между сервисами. При неопределённости сначала сверять сохранённые значения."
+  - scenario: "Обычная кнопка поля потреблена до доставки ответа."
+    impact: "Сбой доставки оставляет пользователя без действующей кнопки."
+    mitigation: "В отдельной доработке выхода и внутренних экранов расширить существующую защищённую доставку."
+future_risks:
+  - "При нескольких экземплярах бота полагаться на условные записи вместо последовательности обработки в одном JVM."
+  - "При расширении поиска проверить, что старые callback не обходят новый разбор EDIT через прежний обработчик sp:."
+validation:
+  - activity: "Для двух источников проверить FINAL, один выбор шага, один GET, одну отправку, отсутствие обычного повторного перехода. Включить NULL, MAIN_MENU и REPORTS."
+    expected_result: "Данные экрана и черновика совпадают. В EDIT нет публикации из Chooser."
+    required_before_approval: false
+  - activity: "Внедрить исключение после каждого UPDATE, потерю строки draft и search_context, конфликт резервирования и повторную кнопку."
+    expected_result: "Нет частичной записи и изменения более нового диалога. После штатного отказа резерв снят."
+    required_before_approval: false
+  - activity: "Проверить 404, чужую запись, тайм-аут GET, ошибку Telegram, конфликт после отправки, ошибку answerCallback после commit."
+    expected_result: "Повтор безопасен. Активны только кнопки зарегистрированного экрана."
+    required_before_approval: false
+  - activity: "Исправить тестовую инфраструктуру и актуализировать TransactionCardChooserTest, ApplicationListenerCardTest, EditTransactionCancelTest. Проверить возврат после потери черновика, фильтры, повтор PUT и неизменность DELETE."
+    expected_result: "Регрессии пройдены до приёмки реализации. Текущий результат статического ревью не заменяет тесты."
+    required_before_approval: false
+reconsideration_conditions:
+  - "Если нужно восстановление зависшего резерва после перезапуска без /menu, отдельно согласовать срок действия и способ восстановления."
+human_approval:
+  approved: false
+  notes: "Предложение для согласования. Реализация 011 требует доработки."
