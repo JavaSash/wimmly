@@ -19,7 +19,7 @@ class StartStepTest: StepBasicTest() {
     @Test
     fun `isAvailableForCurrentStep should return false for other step codes`() {
         val stepCodes = listOf(
-            StepCode.SEARCH_TRANSACTIONS,
+            StepCode.MANAGE_TRANSACTIONS,
             StepCode.REPORT_TODAY,
             StepCode.ERROR
         )

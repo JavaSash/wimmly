@@ -18,7 +18,7 @@ import ru.telegram.bot.adapter.utils.parseAmount
 import ru.telegram.bot.adapter.utils.parseDate
 import ru.telegram.bot.adapter.utils.validateStringLength
 import java.util.UUID
-
+// TODO есть сомнения насчёт переплетения ответственностей в текущем сервисе
 /** Связанные изменения черновика и контекста выполняются атомарно, без сетевых вызовов. */
 @Service
 class EditTransactionDraftService(
@@ -29,30 +29,24 @@ class EditTransactionDraftService(
 ) {
     @Transactional
     fun initialize(chatId: Long, transaction: TransactionRs) {
-        draftRepository.initializeForEdit(chatId, transaction)
-        searchRepository.updateTrxId(chatId, transaction.displayId)
+        saveDraft(chatId, transaction)
         contextRepository.updateFlowContext(chatId, EditTransactionState(transaction.id).encode())
     }
 
     @Transactional
-    fun initializeFromSearch(
-        chatId: Long, transaction: TransactionRs, page: Int, source: StepCode, target: StepCode, pending: String, messageId: Int
-    ): Boolean {
-        if (!contextRepository.advanceCallbackStep(chatId, source, pending, target, messageId.toString())) return false
-
-        draftRepository.initializeForEdit(chatId, transaction)
-        searchRepository.updateTrxId(chatId, transaction.displayId)
-        contextRepository.updateFlowContext(chatId, EditTransactionState(transaction.id, searchPage = page).encode())
+    fun initializeFromSearch(chatId: Long, transaction: TransactionRs, page: Int, pending: String): Boolean {
+        val state = EditTransactionState(transaction.id, searchPage = page)
+        if (!contextRepository.updateReservedFlow(chatId, StepCode.TRANSACTION_CARD, pending, state.encode())) return false
+        saveDraft(chatId, transaction)
         return true
     }
 
     @Transactional
-    fun finishSearchEdit(chatId: Long, source: StepCode, target: StepCode, pending: String, searchToken: String?): Boolean {
-        if (!contextRepository.advanceCallbackStep(chatId, source, pending, target, searchToken)) return false
-
+    fun finishSearchEdit(chatId: Long, pending: String, page: Int): Boolean {
+        val flow = EditTransactionState(searchPage = page).encode()
+        if (!contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, pending, flow)) return false
         draftRepository.clearDialogState(chatId)
         searchRepository.clearTrxId(chatId)
-        contextRepository.updateFlowContext(chatId, StepCode.MANAGE_TRANSACTIONS.name)
         return true
     }
 
@@ -103,4 +97,9 @@ class EditTransactionDraftService(
         comment = draft.comment,
         createdAt = requireNotNull(draft.date)
     )
+
+    private fun saveDraft(chatId: Long, transaction: TransactionRs) {
+        draftRepository.initializeForEdit(chatId, transaction)
+        check(searchRepository.updateTrxId(chatId, transaction.displayId)) { "Не удалось сохранить номер транзакции" }
+    }
 }

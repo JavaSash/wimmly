@@ -42,8 +42,8 @@ class ShowTransactionsStepTest {
     }
 
     @Test
-    fun `getNextStep should return FINAL when flowContext is SEARCH_TRANSACTIONS`() {
-        val user = formChatContext(flowContext = StepCode.SEARCH_TRANSACTIONS.name)
+    fun `getNextStep should return FINAL when flowContext is MANAGE_TRANSACTIONS`() {
+        val user = formChatContext(flowContext = StepCode.MANAGE_TRANSACTIONS.name)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
 
         val result = showTransactionsStep.getNextStep(chatId)

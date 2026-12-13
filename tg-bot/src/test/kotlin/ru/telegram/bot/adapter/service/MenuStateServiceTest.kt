@@ -1,34 +1,37 @@
 package ru.telegram.bot.adapter.service
 
+import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertAll
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
-import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.*
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.mock.mockito.SpyBean
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.annotation.Import
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import org.telegram.telegrambots.meta.api.objects.Update
-import org.telegram.telegrambots.meta.api.objects.User
+import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import org.telegram.telegrambots.meta.api.objects.chat.Chat
 import org.telegram.telegrambots.meta.api.objects.message.Message
+import org.telegram.telegrambots.meta.api.objects.Update
+import org.telegram.telegrambots.meta.api.objects.User
 import ru.telegram.bot.adapter.DbBasicTest
-import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
-import ru.telegram.bot.adapter.TestConstants.Tx.AMOUNT_100
-import ru.telegram.bot.adapter.TestConstants.Tx.TRX_ID
+import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
-import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.formCallbackQuery
 import ru.telegram.bot.adapter.repository.SearchContextRepository
+import ru.telegram.bot.adapter.strategy.LogicContext
+import ru.telegram.bot.adapter.strategy.StepContext
+import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.TestConstants.Tx.AMOUNT_100
+import ru.telegram.bot.adapter.TestConstants.Tx.TRX_ID
 import ru.telegram.bot.adapter.utils.Constants.Button.YES
 
 @Import(MenuStateService::class)
@@ -62,6 +65,7 @@ class MenuStateServiceTest : DbBasicTest() {
         val context = checkNotNull(chatCtxRepo.getUser(CHAT_ID))
         assertAll(
             { assertEquals(StepCode.MAIN_MENU.name, context.stepCode) },
+            { assertNull(context.prevStep) },
             { assertNull(context.text) },
             { assertNull(context.accept) },
             { assertNull(context.flowContext) },
@@ -74,19 +78,23 @@ class MenuStateServiceTest : DbBasicTest() {
         chatCtxRepo.updateUserStep(CHAT_ID, step)
         chatCtxRepo.updateText(CHAT_ID, "42")
 
-        val events = mutableListOf<Any>()
-        val receiver = ReceiverService(ApplicationEventPublisher { events.add(it) }, chatCtxRepo)
+        val logic = mock<LogicContext>()
+        val messages = mock<MessageService>()
+        val listener = ApplicationListener(logic, mock<StepContext>(), chatCtxRepo, messages)
+        val receiver = ReceiverService(ApplicationEventPublisher {
+            listener.callbackMessageBean().onApplicationEvent(it as TgReceivedCallbackEvent)
+        }, chatCtxRepo)
+        whenever(logic.execute(eq(CHAT_ID), any<CallbackQuery>(), eq(step)))
+            .thenReturn(ExecuteStatus.HANDLED)
         receiver.execute(callbackUpdate(step, 41))
-        assertEquals(emptyList<Any>(), events)
-
+        assertEquals("42", chatCtxRepo.getUser(CHAT_ID)?.text)
         receiver.execute(callbackUpdate(step, 42))
         receiver.execute(callbackUpdate(step, 42))
 
-        val event = events.single()
         if (step == StepCode.TRANSACTION_BUILDER) {
-            assertEquals(StepCode.CREATE_TRANSACTION, (event as TgStepMessageEvent).stepCode)
+            verify(messages).sendMessageToBot(CHAT_ID, StepCode.CREATE_TRANSACTION)
         } else {
-            assertEquals(42, (event as TgReceivedCallbackEvent).callback.message.messageId)
+            verify(logic).execute(eq(CHAT_ID), any<CallbackQuery>(), eq(step))
         }
     }
 
@@ -114,6 +122,7 @@ class MenuStateServiceTest : DbBasicTest() {
         val sourceMessage = Message.builder().chat(chat).messageId(messageId).build()
         return Update().apply {
             callbackQuery = formCallbackQuery(data).apply {
+                id = "test"
                 from = User(CHAT_ID, "Test", false)
                 message = sourceMessage
             }

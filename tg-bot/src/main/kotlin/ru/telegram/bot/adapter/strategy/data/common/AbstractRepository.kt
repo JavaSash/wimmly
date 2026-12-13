@@ -20,7 +20,7 @@ abstract class AbstractRepository<T: DataModel> {
 
 abstract class PagedRepository<T : DataModel> : AbstractRepository<T>() {
 
-    final override fun getData(chatId: Long): T? = getPage(chatId, 0)
+    override fun getData(chatId: Long): T? = getPage(chatId, 0)
 
     abstract fun getPage(chatId: Long, page: Int): T?
 }

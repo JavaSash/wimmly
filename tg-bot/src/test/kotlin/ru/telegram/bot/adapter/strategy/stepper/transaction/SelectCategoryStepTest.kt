@@ -75,14 +75,14 @@ class SelectCategoryStepTest {
 
     @Test
     fun `getNextStep should return to search filters after choosing a category`() {
-        val user = formChatContext(flowContext = StepCode.SEARCH_TRANSACTIONS.name)
+        val user = formChatContext(flowContext = StepCode.MANAGE_TRANSACTIONS.name)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
 
         val result = selectCategoryStep.getNextStep(chatId)
 
         assertAll(
             { verify(chatContextRepository).getUser(chatId) },
-            { assertEquals(StepCode.SEARCH_TRANSACTIONS, result) }
+            { assertEquals(StepCode.MANAGE_TRANSACTIONS, result) }
         )
     }
 

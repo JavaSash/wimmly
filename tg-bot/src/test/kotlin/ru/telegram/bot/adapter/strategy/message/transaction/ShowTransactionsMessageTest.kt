@@ -33,11 +33,11 @@ class ShowTransactionsMessageTest {
 
     @Test
     fun `main menu accompanies search results only`() {
-        val result = ShowTransactionsDto(emptyList(), flow = StepCode.SEARCH_TRANSACTIONS)
+        val result = ShowTransactionsDto(emptyList(), flow = StepCode.MANAGE_TRANSACTIONS)
         val deletion = ShowTransactionsDto(emptyList(), flow = StepCode.DELETE_TRANSACTION)
 
         assertAll(
-            { assertEquals(listOf("Добавить доход", "Добавить расход", "Найти транзакции", "Удалить транзакцию", "Баланс", "Отчёты", "Справка", "О боте"), showTransactionsMessage.replyButtons(chatId = 1L, data = result).map { it.text }) },
+            { assertEquals(listOf("Добавить доход", "Добавить расход", "Управление транзакциями", "Баланс", "Отчёты", "Справка", "О боте"), showTransactionsMessage.replyButtons(chatId = 1L, data = result).map { it.text }) },
             { assertEquals(emptyList<String>(), showTransactionsMessage.replyButtons(chatId = 1L, data = deletion).map { it.text }) }
         )
     }

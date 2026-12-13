@@ -60,8 +60,8 @@ class SelectCategoryChooserTest {
     }
 
     @Test
-    fun `execute should select category and update search context for SEARCH_TRANSACTIONS flow`() {
-        val flowContext = StepCode.SEARCH_TRANSACTIONS.name
+    fun `execute should select category and update search context for MANAGE_TRANSACTIONS flow`() {
+        val flowContext = StepCode.MANAGE_TRANSACTIONS.name
         val user = formChatContext(flowContext = flowContext)
         val callbackQuery = formCallbackQuery(data = categoryCodeExpense)
         whenever(selectCategoryRepository.getData(chatId)).thenReturn(selectCategoryDtoExpense)
@@ -117,7 +117,7 @@ class SelectCategoryChooserTest {
 
     @Test
     fun `unavailable category records a recoverable error without changing the category`() {
-        val flowContext = StepCode.SEARCH_TRANSACTIONS.name
+        val flowContext = StepCode.MANAGE_TRANSACTIONS.name
         val callback = formCallbackQuery("UNKNOWN")
         val user = formChatContext(flowContext = flowContext)
 

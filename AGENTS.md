@@ -49,6 +49,17 @@ Some existing search and edit choosers publish conversation events. When extendi
 | `Message` | Build the text, buttons, and optional file. Leave delivery to `MessageService`. |
 | `MessageService` | Send the response through Telegram and handle the sent message ID. When `botPause = false`, request continuation through `StepContext`. |
 
+### Conversation state management
+
+- Use existing database-backed conversation contexts and transaction drafts to transfer state between State Machine components.
+- Chooser prepares and persists functional data.
+  Step reads the persisted state to determine the route.
+  Data providers read it to prepare the response model.
+- Extend existing context tables and repositories when additional state is required.
+- Do not introduce alternative state-transfer mechanisms or parallel transition contexts without architectural approval.
+- Reuse existing context cleanup and error recovery mechanisms.
+- Do not introduce guaranteed recovery of unfinished dialogs unless explicitly required.
+
 ### Reference flow for `ASK_COMMENT`
 
 1. `ApplicationListener` verifies that the callback is current and dispatches it through `LogicContext` to [AskCommentChooser](tg-bot/src/main/kotlin/ru/telegram/bot/adapter/strategy/logic/transaction/AskCommentChooser.kt).

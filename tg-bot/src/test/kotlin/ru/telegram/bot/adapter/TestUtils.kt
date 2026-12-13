@@ -53,7 +53,7 @@ fun formTransactionRs(type: String = EXPENSE, category: String = FOOD_CATEGORY) 
         createdAt = Instant.now()
     )
 
-fun formChatContext(flowContext: String? = StepCode.SEARCH_TRANSACTIONS.name, accept: Boolean? = null) =
+fun formChatContext(flowContext: String? = StepCode.MANAGE_TRANSACTIONS.name, accept: Boolean? = null) =
     ChatContext(
         id = CHAT_ID,
         stepCode = null,

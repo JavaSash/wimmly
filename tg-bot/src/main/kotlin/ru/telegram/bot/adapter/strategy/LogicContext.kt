@@ -18,7 +18,7 @@ class LogicContext(
     private val telegramMessageChooser: Map<StepCode, MessageChooser>
 ) {
     companion object: KLogging()
-
+// todo обосновать расширение функционала этого класса
     fun callbackStep(data: String?): StepCode? = telegramCallbackChooser.entries.firstOrNull { (_, chooser) ->
         chooser.callbackPrefix?.let { data?.startsWith(it) } == true
     }?.key
@@ -27,9 +27,9 @@ class LogicContext(
         logger.info { "$$$ LogicContext.execute with params\nchat: $chatId\nmessage: $message\nstep: $stepCode" }
         telegramMessageChooser[stepCode]?.execute(chatId = chatId, message = message)
     }
-
-    internal fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery, stepCode: StepCode): ExecuteStatus? =
-        telegramCallbackChooser[stepCode]?.executeGuarded(chatId, callbackQuery)
+    // todo обосновать расширение функционала этого класса
+    internal fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery, stepCode: StepCode, pending: String): ExecuteStatus? =
+        telegramCallbackChooser[stepCode]?.executeGuarded(chatId, callbackQuery, pending)
 
     fun execute(chatId: Long, callbackQuery: CallbackQuery, stepCode: StepCode): ExecuteStatus {
         logger.info { "$$$ LogicContext.execute with callback and params\nchat: $chatId\ncallback: $callbackQuery\nstep: $stepCode" }

@@ -1,23 +1,24 @@
 package ru.telegram.bot.adapter.repository
 
+import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertAll
 import ru.telegram.bot.adapter.DbBasicTest
-import ru.telegram.bot.adapter.TestConstants.Tx.SALARY_CATEGORY
-import ru.telegram.bot.adapter.TestConstants.Tx.TRX_ID
-import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.SearchFilterAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
-import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.formCallbackQuery
 import ru.telegram.bot.adapter.formMessage
 import ru.telegram.bot.adapter.service.ErrorService
 import ru.telegram.bot.adapter.strategy.logic.transaction.EnterSearchPeriodChooser
-import ru.telegram.bot.adapter.strategy.logic.transaction.SearchTransactionsChooser
+import ru.telegram.bot.adapter.strategy.logic.transaction.ManageTransactionsChooser
 import ru.telegram.bot.adapter.strategy.stepper.common.ErrorStep
 import ru.telegram.bot.adapter.strategy.stepper.transaction.EnterSearchPeriodStep
+import ru.telegram.bot.adapter.strategy.stepper.transaction.ManageTransactionsStep
+import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.TestConstants.Tx.SALARY_CATEGORY
+import ru.telegram.bot.adapter.TestConstants.Tx.TRX_ID
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
 import java.time.Instant
 
@@ -133,10 +134,17 @@ class SearchContextRepositoryTest: DbBasicTest() {
         searchCtxRepo.updateTransactionType(CHAT_ID, INCOME)
         searchCtxRepo.updateCategory(CHAT_ID, SALARY_CATEGORY)
         searchCtxRepo.updatePeriod(chatId = CHAT_ID, from = FROM, toExclusive = TO_EXCLUSIVE)
-        val events = mutableListOf<TgStepMessageEvent>()
-        val chooser = SearchTransactionsChooser(searchCtxRepo) { events.add(it as TgStepMessageEvent) }
+        val steps = mutableListOf<StepCode?>()
+        val chooser = ManageTransactionsChooser(chatCtxRepo, searchCtxRepo)
+        val step = ManageTransactionsStep(chatCtxRepo)
+        chatCtxRepo.updateUserStep(CHAT_ID, StepCode.MANAGE_TRANSACTIONS)
+        chatCtxRepo.updateText(CHAT_ID, "pending")
 
-        fun choose(action: SearchFilterAction) = chooser.execute(CHAT_ID, formCallbackQuery(action.callbackData))
+        fun choose(action: SearchFilterAction) {
+            val status = chooser.executeGuarded(CHAT_ID, formCallbackQuery(action.callbackData), "pending")
+            assertEquals(ExecuteStatus.FINAL, status)
+            steps.add(step.getNextStep(CHAT_ID))
+        }
 
         choose(SearchFilterAction.RESET_CATEGORY)
         val periodOnly = searchCtxRepo.findById(CHAT_ID)!!
@@ -157,12 +165,11 @@ class SearchContextRepositoryTest: DbBasicTest() {
             { assertEquals(SALARY_CATEGORY, categoryOnly.category) },
             { assertNull(categoryOnly.dateFrom) },
             { assertNull(categoryOnly.dateTo) },
-            { assertEquals(List(5) { CHAT_ID }, events.map { it.chatId }) },
             {
                 assertEquals(
-                    listOf(StepCode.SEARCH_TRANSACTIONS, StepCode.SHOW_TRANSACTIONS, StepCode.ASK_TRANSACTION_TYPE,
-                        StepCode.SEARCH_TRANSACTIONS, StepCode.ENTER_SEARCH_PERIOD),
-                    events.map { it.stepCode }
+                    listOf(StepCode.MANAGE_TRANSACTIONS, StepCode.SEARCH_RESULTS, StepCode.ASK_TRANSACTION_TYPE,
+                        StepCode.MANAGE_TRANSACTIONS, StepCode.ENTER_SEARCH_PERIOD),
+                    steps
                 )
             }
         )
@@ -173,8 +180,7 @@ class SearchContextRepositoryTest: DbBasicTest() {
         searchCtxRepo.createSearchContext(CHAT_ID)
         val chooser = EnterSearchPeriodChooser(searchCtxRepo, ErrorService(chatCtxRepo))
 
-        chooser.execute(CHAT_ID, formMessage("1.1.1970"))
-        chooser.execute(CHAT_ID, formMessage("01.1.1970"))
+        chooser.execute(CHAT_ID, formMessage("1.1.1970 - 01.1.1970"))
 
         val period = searchCtxRepo.findById(CHAT_ID)!!
         assertAll(
@@ -194,7 +200,7 @@ class SearchContextRepositoryTest: DbBasicTest() {
         val step = EnterSearchPeriodStep(searchCtxRepo, errorService)
         val errorStep = ErrorStep(errorService)
 
-        chooser.execute(CHAT_ID, formMessage("31.02.2026"))
+        chooser.execute(CHAT_ID, formMessage("31.02.2026 - 01.03.2026"))
         val invalidStart = searchCtxRepo.findById(CHAT_ID)!!
         assertAll(
             { assertNull(invalidStart.dateFrom) },
@@ -203,26 +209,24 @@ class SearchContextRepositoryTest: DbBasicTest() {
         )
         assertEquals(StepCode.ENTER_SEARCH_PERIOD, errorStep.getNextStep(CHAT_ID))
 
-        chooser.execute(CHAT_ID, formMessage("10.11.2026"))
-        assertEquals(StepCode.ENTER_SEARCH_PERIOD, step.getNextStep(CHAT_ID))
-        chooser.execute(CHAT_ID, formMessage("09.11.2026"))
+        chooser.execute(CHAT_ID, formMessage("10.11.2026 - 09.11.2026"))
         val invalidEnd = searchCtxRepo.findById(CHAT_ID)!!
         assertAll(
-            { assertEquals(FROM, invalidEnd.dateFrom) },
+            { assertNull(invalidEnd.dateFrom) },
             { assertNull(invalidEnd.dateTo) },
             { assertEquals("Конечная дата не может быть раньше начальной", chatCtxRepo.getUser(CHAT_ID)?.errorMsg) },
             { assertEquals(StepCode.ERROR, step.getNextStep(CHAT_ID)) }
         )
         assertEquals(StepCode.ENTER_SEARCH_PERIOD, errorStep.getNextStep(CHAT_ID))
 
-        chooser.execute(CHAT_ID, formMessage("10.11.2026"))
+        chooser.execute(CHAT_ID, formMessage("10.11.2026 - 10.11.2026"))
         val complete = searchCtxRepo.findById(CHAT_ID)!!
         assertAll(
             { assertEquals(FROM, complete.dateFrom) },
             { assertEquals(Instant.parse("2026-11-11T00:00:00Z"), complete.dateTo) },
             { assertEquals(INCOME, complete.type) },
             { assertEquals(SALARY_CATEGORY, complete.category) },
-            { assertEquals(StepCode.SEARCH_TRANSACTIONS, step.getNextStep(CHAT_ID)) }
+            { assertEquals(StepCode.MANAGE_TRANSACTIONS, step.getNextStep(CHAT_ID)) }
         )
     }
 }

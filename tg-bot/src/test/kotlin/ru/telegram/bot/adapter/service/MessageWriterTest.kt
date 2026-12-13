@@ -19,7 +19,7 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.strategy.dto.EnterSearchPeriodDto
 import ru.telegram.bot.adapter.strategy.dto.SearchTransactionsDto
 import ru.telegram.bot.adapter.strategy.dto.ShowTransactionsDto
-import ru.telegram.bot.adapter.strategy.message.transaction.SearchTransactionsMessage
+import ru.telegram.bot.adapter.strategy.message.transaction.ManageTransactionsMessage
 import ru.telegram.bot.adapter.strategy.message.transaction.ShowTransactionsMessage
 import java.io.StringWriter
 
@@ -94,7 +94,7 @@ class MessageWriterTest {
     @Test
     fun `search menu should render defaults and allow resetting populated filters`() {
         val writer = MessageWriter(FreemarkerConfig().freeMarkerConfigurer().apply { afterPropertiesSet() })
-        val menu = SearchTransactionsMessage(writer)
+        val menu = ManageTransactionsMessage(writer)
         val defaults = SearchTransactionsDto(period = null, category = null)
         val selected = SearchTransactionsDto(period = "10.11.2026 — 12.11.2026", category = "Доход · Зарплата")
 
@@ -124,11 +124,11 @@ class MessageWriterTest {
         val help = writer.process(StepCode.HELP)
 
         assertAll(
-            { assertTrue(start.contains("начальную дату в формате ДД.ММ.ГГГГ или Д.М.ГГГГ")) },
-            { assertTrue(end.contains("конечную дату в формате ДД.ММ.ГГГГ или Д.М.ГГГГ")) },
+            { assertTrue(start.contains("обе даты одним сообщением")) },
+            { assertTrue(end.contains("повторите её вместе с конечной")) },
             { assertTrue(emptyResult.contains("Транзакций не найдено")) },
             { assertTrue(help.contains("Обе даты включаются целиком по UTC")) },
-            { assertTrue(help.contains("до 10 записей")) }
+            { assertTrue(help.contains("до 7 записей")) }
         )
     }
 

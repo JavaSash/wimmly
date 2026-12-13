@@ -1,11 +1,11 @@
 package ru.telegram.bot.adapter.dto.enums
 
-enum class SearchFilterAction(val title: String, val row: Int, val nextStep: StepCode) {
-    PERIOD("Период", 0, StepCode.ENTER_SEARCH_PERIOD),
-    CATEGORY("Категория", 0, StepCode.ASK_TRANSACTION_TYPE),
-    FIND("Найти", 0, StepCode.SEARCH_RESULTS),
-    RESET_PERIOD("Сбросить период", 1, StepCode.MANAGE_TRANSACTIONS),
-    RESET_CATEGORY("Сбросить категорию", 1, StepCode.MANAGE_TRANSACTIONS);
+enum class SearchFilterAction(val title: String, val row: Int) {
+    PERIOD("Период", 0),
+    CATEGORY("Категория", 0),
+    FIND("Найти", 0),
+    RESET_PERIOD("Сбросить период", 1),
+    RESET_CATEGORY("Сбросить категорию", 1);
 
     val callbackData: String
         get() = "$CALLBACK_PREFIX$name"

@@ -11,6 +11,5 @@ class TgStepMessageEvent(
      * Этап или шаг в боте (стартовый, выбор кнопки, сообщение пришедшее после кнопки и тд и тп).
      * Не путать с командами, так как в команде может быть несколько этапов
      */
-    val stepCode: StepCode,
-    val source: InlineScreenCallback? = null
+    val stepCode: StepCode
 )

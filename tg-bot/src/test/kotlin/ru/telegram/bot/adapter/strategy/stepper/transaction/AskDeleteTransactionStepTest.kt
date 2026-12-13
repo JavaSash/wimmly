@@ -29,7 +29,7 @@ class AskDeleteTransactionStepTest {
 
     @Test
     fun `getNextStep should return REMOVE_TRANSACTION when user accept is true`() {
-        val user = formChatContext(accept = true)
+        val user = formChatContext(flowContext = StepCode.DELETE_TRANSACTION.name, accept = true)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
 
         val result = askDeleteTransactionStep.getNextStep(chatId)
@@ -42,7 +42,7 @@ class AskDeleteTransactionStepTest {
 
     @Test
     fun `getNextStep should open MENU when user declines deletion`() {
-        val user = formChatContext(accept = false)
+        val user = formChatContext(flowContext = StepCode.DELETE_TRANSACTION.name, accept = false)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
 
         val result = askDeleteTransactionStep.getNextStep(chatId)

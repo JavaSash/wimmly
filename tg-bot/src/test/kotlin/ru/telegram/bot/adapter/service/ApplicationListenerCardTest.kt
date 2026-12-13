@@ -1,23 +1,31 @@
 ﻿package ru.telegram.bot.adapter.service
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.InjectMocks
-import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
+import org.mockito.Mock
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
-import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import org.telegram.telegrambots.meta.api.objects.chat.Chat
+import org.telegram.telegrambots.meta.api.objects.message.Message
+import org.telegram.telegrambots.meta.api.objects.User
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
+import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.TransactionBuilderAction
 import ru.telegram.bot.adapter.event.TgReceivedCallbackEvent
 import ru.telegram.bot.adapter.repository.ChatContextRepository
+import ru.telegram.bot.adapter.strategy.dto.SearchPageCallback
 import ru.telegram.bot.adapter.strategy.LogicContext
 import ru.telegram.bot.adapter.strategy.StepContext
+import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
+import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
+import java.util.UUID
 
 @ExtendWith(MockitoExtension::class)
 class ApplicationListenerCardTest {
@@ -26,6 +34,45 @@ class ApplicationListenerCardTest {
     @Mock lateinit var contextRepository: ChatContextRepository
     @Mock lateinit var messageService: MessageService
     @InjectMocks lateinit var listener: ApplicationListener
+
+    @ParameterizedTest
+    @ValueSource(strings = ["draft", "transition", "delivery", "registration"])
+    fun `failed card edit never registers or resends an unconfirmed screen`(failure: String) {
+        val source = StepCode.TRANSACTION_CARD
+        val editor = StepCode.EDIT_TRANSACTION
+        val action = SearchPageCallback(UUID.randomUUID(), 2, SearchPageAction.EDIT, 1)
+        val token = SearchPageCallbackCodec.token(action, 17)
+        val callback = CallbackQuery().apply {
+            data = SearchPageCallbackCodec.encode(action)
+            id = "callback"
+            from = User(CHAT_ID, "Tester", false)
+            message = Message.builder().messageId(17).chat(Chat(CHAT_ID, "private")).build()
+        }
+        whenever(contextRepository.replaceCallbackToken(eq(CHAT_ID), eq(source), eq(token), any())).thenReturn(true, false)
+        val handling = whenever(logicContext.executeGuarded(eq(CHAT_ID), eq(callback), eq(source), any()))
+        if (failure == "draft") {
+            handling.thenThrow(IllegalStateException("draft"))
+        } else {
+            handling.thenReturn(ExecuteStatus.FINAL)
+            whenever(stepContext.next(CHAT_ID, source)).thenReturn(editor)
+            whenever(contextRepository.advanceCallbackStep(eq(CHAT_ID), eq(source), any(), eq(editor)))
+                .thenReturn(failure != "transition")
+        }
+        if (failure == "delivery") {
+            whenever(messageService.deliverInlineScreen(any(), eq(editor))).thenThrow(IllegalStateException("delivery"))
+        }
+        if (failure == "registration") {
+            whenever(messageService.deliverInlineScreen(any(), eq(editor))).thenReturn("18")
+        }
+        val event = TgReceivedCallbackEvent(CHAT_ID, source, callback)
+        repeat(2) { listener.callbackMessageBean().onApplicationEvent(event) }
+        verify(logicContext).executeGuarded(eq(CHAT_ID), eq(callback), eq(source), any())
+        val deliveries = if (failure == "delivery" || failure == "registration") 1 else 0
+        verify(messageService, times(deliveries)).deliverInlineScreen(any(), eq(editor))
+        verify(contextRepository, times(if (failure == "registration") 1 else 0))
+            .replaceCallbackToken(eq(CHAT_ID), eq(editor), any(), eq("18"))
+        verify(messageService, never()).sendMessageToBot(any(), any())
+    }
 
     @Test
     fun `card callback after cleanup goes through chooser step and standard message delivery`() {

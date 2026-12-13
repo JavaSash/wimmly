@@ -13,7 +13,8 @@ interface CallbackChooser : Chooser {
     val callbackPrefix: String? get() = null
 
     /** Returns null when the callback uses the normal one-shot keyboard. */
-    fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery): ExecuteStatus? = null
+    // TODO remove and use execute()
+    fun executeGuarded(chatId: Long, callbackQuery: CallbackQuery, pending: String): ExecuteStatus? = null
 
     fun execute(chatId: Long, callbackQuery: CallbackQuery): ExecuteStatus
 }

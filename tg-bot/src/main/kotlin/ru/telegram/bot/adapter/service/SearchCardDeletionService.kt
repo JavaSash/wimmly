@@ -4,11 +4,12 @@ import mu.KLogging
 import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.dto.SearchDeleteState
 import ru.telegram.bot.adapter.dto.SearchDeleteStateCodec
+import ru.telegram.bot.adapter.dto.SearchSelection
+import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.strategy.data.transaction.ShowTransactionsRepository
-import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
 
 @Service
 class SearchCardDeletionService(
@@ -17,23 +18,20 @@ class SearchCardDeletionService(
     private val transactionService: TransactionService
 ) {
     companion object : KLogging()
-
-    internal fun prepareConfirmation(chatId: Long, page: Int, displayId: Long): String {
-        if (transactions.findOwnedTransaction(chatId, displayId) == null) {
-            throw ValidationException("Транзакция недоступна")
-        }
-        return SearchDeleteStateCodec.encode(SearchDeleteState(page, displayId))
-    }
-
-    internal fun prepareReturn(chatId: Long, pending: String, confirmed: Boolean): SearchDeleteReturn? {
-        val context = contextRepository.getUser(chatId) ?: return null
-        if (context.stepCode != StepCode.ASK_DELETE_TRANSACTION.name || context.text != pending) return null
-
-        val state = SearchDeleteStateCodec.decode(context.flowContext) ?: return null
-        val displayId = state.displayId ?: return SearchDeleteReturn(state.page, card = null)
+    // TODO переусложнил логику, сложно читать
+    internal fun process(chatId: Long, pending: String, confirmed: Boolean): ExecuteStatus {
+        val context = contextRepository.getUser(chatId) ?: return ExecuteStatus.NOTHING
+        val step = StepCode.ASK_DELETE_TRANSACTION
+        if (context.stepCode != step.name || context.text != pending) return ExecuteStatus.NOTHING
+        if (context.prevStep != null && context.prevStep != StepCode.SEARCH_RESULTS.name) return ExecuteStatus.NOTHING
+        val state = SearchDeleteStateCodec.decode(context.flowContext) ?: return ExecuteStatus.NOTHING
+        val displayId = state.displayId ?: return ExecuteStatus.FINAL
         val transaction = transactions.findOwnedTransaction(chatId, displayId)
-        if (transaction != null && !confirmed) return SearchDeleteReturn(state.page, SearchResultCardDto(transaction, state.page))
-
+        if (transaction != null && !confirmed) {
+            val selection = SearchSelection(state.page, displayId)
+            if (!contextRepository.updateReservedFlow(chatId, step, pending, selection.encode())) return ExecuteStatus.NOTHING
+            return ExecuteStatus.BACK
+        }
         if (transaction != null) {
             try {
                 transactionService.removeTransaction(chatId, displayId)
@@ -45,9 +43,7 @@ class SearchCardDeletionService(
 
         // A retry after a confirmed deletion only reloads the search page.
         val returnState = SearchDeleteStateCodec.encode(SearchDeleteState(state.page, displayId = null))
-        if (!contextRepository.updateReservedFlow(chatId, StepCode.ASK_DELETE_TRANSACTION, pending, returnState)) return null
-        return SearchDeleteReturn(state.page, card = null)
+        return if (contextRepository.updateReservedFlow(chatId, step, pending, returnState)) ExecuteStatus.FINAL
+        else ExecuteStatus.NOTHING
     }
 }
-
-internal data class SearchDeleteReturn(val page: Int, val card: SearchResultCardDto?)

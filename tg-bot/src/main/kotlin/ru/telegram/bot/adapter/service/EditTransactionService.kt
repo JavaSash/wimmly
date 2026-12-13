@@ -7,22 +7,22 @@ import org.springframework.stereotype.Service
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.TransactionDraft
 import ru.telegram.bot.adapter.dto.EditTransactionField
 import ru.telegram.bot.adapter.dto.EditTransactionState
-import ru.telegram.bot.adapter.dto.budget.TransactionRs
-import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.MarkupDataDto
+import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
 import ru.telegram.bot.adapter.repository.SearchContextRepository
 import ru.telegram.bot.adapter.repository.TransactionDraftRepository
-import ru.telegram.bot.adapter.strategy.dto.TransactionItem
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage
-import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.cancel
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.CATEGORY_PREFIX
+import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.cancel
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.clearComment
 import ru.telegram.bot.adapter.strategy.message.transaction.EditTransactionMessage.Companion.saveButton
-import java.util.UUID
+import java.util.*
 
+// TODO есть сомнения насчёт переплетения ответственностей в текущем сервисе
+// TODO почему нужен EditTransactionService и EditTransactionDraftService?
 @Service
 class EditTransactionService(
     private val contextRepository: ChatContextRepository,
@@ -38,17 +38,6 @@ class EditTransactionService(
 
     companion object : KLogging()
 
-    internal fun prepareSearchEdit(chatId: Long, displayId: Long): PreparedSearchEdit? =
-        transactionService.getUserTransactionByDisplayId(chatId, displayId)
-            ?.let { PreparedSearchEdit(it, editMessage.toItem(it)) }
-
-    internal fun startSearchEdit(
-        chatId: Long, transaction: TransactionRs, page: Int, source: StepCode, target: StepCode, pending: String, messageId: Int
-    ): Boolean = editDraftService.initializeFromSearch(chatId, transaction, page, source, target, pending, messageId)
-
-    internal fun finishSearchEdit(chatId: Long, source: StepCode, target: StepCode, pending: String, searchToken: String?): Boolean =
-        editDraftService.finishSearchEdit(chatId, source, target, pending, searchToken)
-
     internal fun returnsToSearch(chatId: Long, action: String): Boolean {
         if (!action.startsWith("edit:")) return false
         val state = EditTransactionState.decode(contextRepository.getUser(chatId)?.flowContext.orEmpty())
@@ -59,14 +48,15 @@ class EditTransactionService(
         searchPage != null && field == null &&
             (transactionId == null || action == cancel.callbackData || action == saveButton.callbackData)
 
-    internal fun prepareSearchReturn(chatId: Long, pending: String, save: Boolean): Int? {
-        val context = contextRepository.getUser(chatId) ?: return null
-        if (context.stepCode != StepCode.EDIT_TRANSACTION.name || context.text != pending) return null
+    internal fun finishSearchEdit(chatId: Long, pending: String, save: Boolean): Boolean {
+        val context = contextRepository.getUser(chatId) ?: return false
+        if (context.stepCode != StepCode.EDIT_TRANSACTION.name || context.text != pending) return false
 
         val state = EditTransactionState.decode(context.flowContext.orEmpty())
-        val page = state.searchPage ?: return null
-        if (state.field != null) return null
-        val id = state.transactionId ?: return page
+        val page = state.searchPage ?: return false
+        if (state.field != null) return false
+        if (context.prevStep != null && context.prevStep != StepCode.SEARCH_RESULTS.name) return false
+        val id = state.transactionId ?: return true
 
         if (save) {
             val draft = draftRepository.getTransactionDraft(chatId)
@@ -80,8 +70,7 @@ class EditTransactionService(
             }
         }
 
-        val returnState = EditTransactionState(searchPage = page).encode()
-        return page.takeIf { contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, pending, returnState) }
+        return editDraftService.finishSearchEdit(chatId, pending, page)
     }
 
     fun handleText(chatId: Long, input: String) {
@@ -201,5 +190,3 @@ class EditTransactionService(
         messageService.sendResponse(chatId, editMessage.screen(chatId = chatId, text = text, buttons = buttons, html = html))
     }
 }
-
-internal data class PreparedSearchEdit(val transaction: TransactionRs, val item: TransactionItem)

@@ -7,7 +7,7 @@ import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.strategy.dto.TransactionItem
 
 @Component
-class TransactionCreatedMessage(messageWriter: MessageWriter) : TransactionCardMessage<TransactionItem>(messageWriter) {
+class TransactionCreatedMessage(messageWriter: MessageWriter) : AbstractTransactionCardMessage<TransactionItem>(messageWriter) {
     override fun inlineButtons(chatId: Long, data: TransactionItem?): List<MarkupDataDto> =
         actionButtons { action ->
             "${TransactionCardAction.CALLBACK_PREFIX}${action.name}:${requireNotNull(data).displayId}"

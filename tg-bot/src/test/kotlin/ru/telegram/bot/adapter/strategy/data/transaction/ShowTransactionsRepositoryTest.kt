@@ -51,7 +51,7 @@ class ShowTransactionsRepositoryTest {
     }
 
     @Test
-    fun `getData should return transactions for SEARCH_TRANSACTIONS flow`() {
+    fun `getData should return transactions for MANAGE_TRANSACTIONS flow`() {
         val searchCtx = formSearchContext()
         val chatCtx = formChatContext()
         val tx = formTransactionRs(type = EXPENSE, category = FOOD_CATEGORY)

@@ -61,7 +61,7 @@ class MessageServiceTest {
         val request = argumentCaptor<SendMessage>()
         verify(telegramClient).execute(request.capture())
         val keyboard = request.firstValue.replyMarkup as ReplyKeyboardMarkup
-        assertEquals(listOf("Добавить доход", "Добавить расход", "Найти транзакции", "Изменить транзакцию", "Удалить транзакцию", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text })
+        assertEquals(listOf("Добавить доход", "Добавить расход", "Управление транзакциями", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text })
     }
 
     @Test

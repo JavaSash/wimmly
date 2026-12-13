@@ -38,7 +38,7 @@ class ReceiverMenuTest {
     @ParameterizedTest
     @CsvSource(
         "MAIN_MENU, Добавить доход, ADD_INCOME", "MAIN_MENU, Добавить расход, ADD_EXPENSE",
-        "MAIN_MENU, Найти транзакции, SEARCH_TRANSACTIONS", "MAIN_MENU, Удалить транзакцию, DELETE_TRANSACTION",
+        "MAIN_MENU, Управление транзакциями, MANAGE_TRANSACTIONS",
         "MAIN_MENU, Баланс, BALANCE", "MAIN_MENU, Справка, HELP", "MAIN_MENU, О боте, INFO",
         "REPORTS, За сегодня, REPORT_TODAY", "REPORTS, За неделю, REPORT_WEEK",
         "REPORTS, За месяц, REPORT_MONTH", "REPORTS, За год, REPORT_YEAR", "REPORTS, Назад, MENU"

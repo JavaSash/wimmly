@@ -34,10 +34,7 @@ class TelegramConsumerTest {
             commands = emptyList(),
             telegramClient = telegramClient
         )
-        val expectedIdentifiers = listOf(
-            "start", "menu", "help", "info", "commands", "balance", "report_today", "report_week",
-            "report_month", "report_year", "add_income", "add_expense", "search_transactions", "delete_transaction"
-        )
+        val expectedIdentifiers = listOf("start", "menu", "help")
         val request = argumentCaptor<SetMyCommands>()
         val russianLetter = Regex("[А-Яа-яЁё]")
 

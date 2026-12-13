@@ -3,34 +3,34 @@ package ru.telegram.bot.adapter.service
 import mu.KLogging
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
-import org.telegram.telegrambots.meta.api.methods.send.SendMessage
-import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
-import org.telegram.telegrambots.meta.exceptions.TelegramApiException
-import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException
-import ru.telegram.bot.adapter.dto.MessageModelDto
-import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
-import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery
+import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText
 import org.telegram.telegrambots.meta.api.objects.InputFile
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardRemove
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardButton
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardRow
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardRemove
+import org.telegram.telegrambots.meta.exceptions.TelegramApiException
+import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException
 import org.telegram.telegrambots.meta.generics.TelegramClient
-import ru.telegram.bot.adapter.dto.MarkupDataDto
-import ru.telegram.bot.adapter.dto.ReplyMarkupDto
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
+import ru.telegram.bot.adapter.dto.MarkupDataDto
+import ru.telegram.bot.adapter.dto.MessageModelDto
+import ru.telegram.bot.adapter.dto.ReplyMarkupDto
+import ru.telegram.bot.adapter.event.InlineScreenCallback
 import ru.telegram.bot.adapter.event.TgInlineMessageSentEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
+import ru.telegram.bot.adapter.strategy.dto.DataModel
 import ru.telegram.bot.adapter.strategy.MessageContext
 import ru.telegram.bot.adapter.strategy.StepContext
-import ru.telegram.bot.adapter.strategy.dto.DataModel
+import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
 import java.io.IOException
 
 /**
@@ -82,41 +82,21 @@ class MessageService(
     private fun sendInlineMessage(chatId: Long, stepCode: StepCode) {
         sendResponse(chatId, sendMessage(chatId, stepCode), registerInline = stepCode != StepCode.TRANSACTION_BUILDER)
     }
-
+// TODO обосновать расширение функционала класса
     fun answerCallback(callbackId: String, text: String? = null) {
         telegramClient.execute(AnswerCallbackQuery.builder().callbackQueryId(callbackId).text(text).build())
     }
-
-    internal fun deliverStepScreen(chatId: Long, stepCode: StepCode): Int =
-        deliverResponse(sendMessage(chatId, stepCode))
-
-    internal fun deliverStepScreen(chatId: Long, stepCode: StepCode, data: DataModel): Int {
-        val message = checkNotNull(messageContext.getMessage(chatId, stepCode, data))
-        return deliverResponse(sendMessage(chatId, stepCode, message))
-    }
-
-    internal fun deliverSearchPage(chatId: Long, page: Int, previousMessageId: Int? = null): DeliveredSearchScreen {
-        val step = StepCode.SEARCH_RESULTS
-        val message = checkNotNull(messageContext.getMessage(chatId, step, page))
-        return deliverSearchScreen(chatId, step, message, previousMessageId)
-    }
-
-    internal fun deliverSearchCard(chatId: Long, previousMessageId: Int?, card: SearchResultCardDto): DeliveredSearchScreen {
-        val step = StepCode.SEARCH_RESULT_CARD
-        val message = checkNotNull(messageContext.getMessage(chatId, step, card))
-        return deliverSearchScreen(chatId, step, message, previousMessageId)
-    }
-
-    private fun deliverSearchScreen(
-        chatId: Long, stepCode: StepCode, message: MessageModelDto, previousMessageId: Int?
-    ): DeliveredSearchScreen {
-        val callback = message.inlineButtons.firstOrNull()?.let { checkNotNull(SearchPageCallbackCodec.parse(it.callbackData)) }
-        val messageId = if (previousMessageId == null) {
-            deliverResponse(sendMessage(chatId, stepCode, message))
-        } else {
-            replaceInlineMessage(chatId, previousMessageId, message)
-        }
-        return DeliveredSearchScreen(messageId, callback?.let { SearchPageCallbackCodec.token(it, messageId) })
+    // TODO обосновать расширение функционала класса
+    internal fun deliverInlineScreen(source: InlineScreenCallback, step: StepCode): String? {
+        val chatId = source.chatId
+        val message = checkNotNull(messageContext.getMessage(chatId, step))
+        val search = step == StepCode.SEARCH_RESULTS || step == StepCode.TRANSACTION_CARD
+        val replace = search && source.step != StepCode.EDIT_TRANSACTION && source.step != StepCode.ASK_DELETE_TRANSACTION
+        val messageId = if (replace) replaceInlineMessage(chatId, source.messageId, message)
+            else deliverResponse(sendMessage(chatId, step, message))
+        if (!search) return messageId.toString()
+        val button = message.inlineButtons.firstOrNull() ?: return null
+        return SearchPageCallbackCodec.token(checkNotNull(SearchPageCallbackCodec.parse(button.callbackData)), messageId)
     }
 
     private fun replaceInlineMessage(chatId: Long, messageId: Int, message: MessageModelDto): Int {
@@ -229,7 +209,6 @@ class MessageService(
     }
 }
 
-internal data class DeliveredSearchScreen(val messageId: Int, val token: String?)
 
 // Формируем модель кнопок
 internal fun List<MarkupDataDto>.getInlineKeyboardMarkup(): InlineKeyboardMarkup {

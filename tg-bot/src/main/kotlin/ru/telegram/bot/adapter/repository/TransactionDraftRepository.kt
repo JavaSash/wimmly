@@ -30,7 +30,7 @@ class TransactionDraftRepository(private val dslContext: DSLContext) {
             .fetchOneInto(TransactionDraft::class.java)
 
     fun initializeForEdit(chatId: Long, transaction: TransactionRs) {
-        dslContext.update(TRANSACTION_DRAFT)
+        val updated = dslContext.update(TRANSACTION_DRAFT)
             .set(TRANSACTION_DRAFT.TYPE, transaction.type)
             .set(TRANSACTION_DRAFT.CATEGORY, transaction.category)
             .set(TRANSACTION_DRAFT.AMOUNT, transaction.amount)
@@ -38,6 +38,7 @@ class TransactionDraftRepository(private val dslContext: DSLContext) {
             .set(TRANSACTION_DRAFT.COMMENT, transaction.comment)
             .where(TRANSACTION_DRAFT.CHAT_ID.eq(chatId))
             .execute()
+        check(updated == 1) { "Не удалось заполнить черновик" }
     }
 
     fun updateCategory(chatId: Long, category: String) {

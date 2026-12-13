@@ -1,5 +1,6 @@
 package ru.telegram.bot.adapter.dto
 
+// TODO есть несколько компонентов с encode\decode функционалом, рассмотреть вариант с выделением общего компонента чтобы убрать дублирование
 internal data class SearchSelection(val page: Int, val displayId: Long? = null) {
     fun encode(): String = "selection:$page:" + (displayId ?: "")
 

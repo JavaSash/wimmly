@@ -1,16 +1,20 @@
 package ru.telegram.bot.adapter.strategy.stepper.transaction
 
 import org.springframework.stereotype.Component
-import ru.telegram.bot.adapter.dto.enums.SearchTransition
+import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
-import ru.telegram.bot.adapter.strategy.stepper.common.SearchStep
+import ru.telegram.bot.adapter.dto.SearchSelection
+import ru.telegram.bot.adapter.repository.ChatContextRepository
+import ru.telegram.bot.adapter.strategy.stepper.common.NavigableStep
 
 @Component
-internal class SearchResultsStep : SearchStep {
-
-    override fun getNextStep(action: SearchTransition): StepCode? = when (action) {
-        SearchTransition.PAGE -> StepCode.SEARCH_RESULTS
-        SearchTransition.OPEN_CARD -> StepCode.SEARCH_RESULT_CARD
-        else -> null
+internal class SearchResultsStep(private val contextRepository: ChatContextRepository) : NavigableStep {
+    override fun getNextStep(chatId: Long): StepCode? {
+        val flow = contextRepository.getUser(chatId)?.flowContext
+        if (flow == SearchPageAction.MENU.name) return StepCode.MENU
+        val selection = SearchSelection.decode(flow) ?: return null
+        return if (selection.displayId == null) StepCode.SEARCH_RESULTS else StepCode.TRANSACTION_CARD
     }
+
+    override fun getPrevStep(chatId: Long): StepCode = StepCode.MANAGE_TRANSACTIONS
 }

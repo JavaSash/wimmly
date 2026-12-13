@@ -57,10 +57,10 @@ class SelectCategoryRepositoryTest {
     }
 
     @Test
-    fun `getData should use searchContext type for SEARCH_TRANSACTIONS flow`() {
+    fun `getData should use searchContext type for MANAGE_TRANSACTIONS flow`() {
         val categoryDto = FOOD_CATEGORY_DTO
         val searchCtx = formSearchContext()
-        val user = formChatContext(flowContext = StepCode.SEARCH_TRANSACTIONS.name)
+        val user = formChatContext(flowContext = StepCode.MANAGE_TRANSACTIONS.name)
 
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
         whenever(searchContextRepository.findById(chatId)).thenReturn(searchCtx)
@@ -170,9 +170,9 @@ class SelectCategoryRepositoryTest {
     }
 
     @Test
-    fun `getData should fallback to INCOME when txType is null for SEARCH_TRANSACTIONS flow`() {
+    fun `getData should fallback to INCOME when txType is null for MANAGE_TRANSACTIONS flow`() {
         val txType = INCOME // default
-        val flowCtx = StepCode.SEARCH_TRANSACTIONS.name
+        val flowCtx = StepCode.MANAGE_TRANSACTIONS.name
         val user = formChatContext(flowContext = flowCtx)
         val categories = INCOME_CATEGORIES_STUB // default
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
@@ -192,10 +192,10 @@ class SelectCategoryRepositoryTest {
     }
 
     @Test
-    fun `getData should return EXPENSE stub when client fails for SEARCH_TRANSACTIONS`() {
+    fun `getData should return EXPENSE stub when client fails for MANAGE_TRANSACTIONS`() {
         val categoryDto = FOOD_CATEGORY_DTO
         val searchCtx = formSearchContext()
-        val user = formChatContext(flowContext = StepCode.SEARCH_TRANSACTIONS.name)
+        val user = formChatContext(flowContext = StepCode.MANAGE_TRANSACTIONS.name)
         val categories = EXPENSE_CATEGORIES_STUB
 
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)

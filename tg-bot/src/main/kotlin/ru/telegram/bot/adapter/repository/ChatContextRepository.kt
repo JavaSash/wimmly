@@ -62,10 +62,11 @@ class ChatContextRepository(private val dslContext: DSLContext) {
 
     fun consumeTransactionPreview(chatId: Long, token: String): Boolean =
         consumeCallback(chatId = chatId, stepCode = StepCode.TRANSACTION_BUILDER, token = token)
-
+    // todo кажется этот метод слишком сужает свой назначение, можно использовать более общий метод, а передачей параметров в него регулировать нюансы конкретного флоу
     fun claimIdleDialog(chatId: Long): Boolean =
         dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.FLOW_CONTEXT, StepCode.TRANSACTION_CARD.name)
+            .set(CHAT_CONTEXT.PREV_STEP, StepCode.MAIN_MENU.name)
             .where(CHAT_CONTEXT.ID.eq(chatId))
             .and(CHAT_CONTEXT.FLOW_CONTEXT.isNull)
             .and(CHAT_CONTEXT.STEP_CODE.isNull.or(CHAT_CONTEXT.STEP_CODE.`in`(
@@ -83,14 +84,16 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
             .and(if (expected == null) CHAT_CONTEXT.TEXT.isNull else CHAT_CONTEXT.TEXT.eq(expected))
             .execute() == 1
-
-    fun advanceCallbackStep(
-        chatId: Long, currentStep: StepCode, token: String, nextStep: StepCode, nextToken: String?, nextFlow: String? = null
-    ): Boolean {
+    // todo кажется этот метод слишком сужает свой назначение, можно использовать более общий метод, а передачей параметров в него регулировать нюансы конкретного флоу
+    fun advanceCallbackStep(chatId: Long, currentStep: StepCode, token: String, nextStep: StepCode): Boolean {
         val update = dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.STEP_CODE, nextStep.name)
-            .set(CHAT_CONTEXT.TEXT, nextToken)
-        if (nextFlow != null) update.set(CHAT_CONTEXT.FLOW_CONTEXT, nextFlow)
+        // todo условия слишком привязаны к текущим бизнес-процессам, а должны быть гибкими и регулироваться не на этом уровне
+        if (currentStep == StepCode.SEARCH_RESULTS && nextStep == StepCode.TRANSACTION_CARD) {
+            update.set(CHAT_CONTEXT.PREV_STEP, currentStep.name)
+        } else if (nextStep == StepCode.SEARCH_RESULTS) {
+            update.setNull(CHAT_CONTEXT.PREV_STEP)
+        }
         return update.where(CHAT_CONTEXT.ID.eq(chatId))
             .and(CHAT_CONTEXT.STEP_CODE.eq(currentStep.name))
             .and(CHAT_CONTEXT.TEXT.eq(token))
@@ -121,6 +124,7 @@ class ChatContextRepository(private val dslContext: DSLContext) {
     fun clearDialogState(chatId: Long) {
         dslContext.update(CHAT_CONTEXT)
             .setNull(CHAT_CONTEXT.STEP_CODE)
+            .setNull(CHAT_CONTEXT.PREV_STEP)
             .setNull(CHAT_CONTEXT.TEXT)
             .setNull(CHAT_CONTEXT.ACCEPT)
             .setNull(CHAT_CONTEXT.FLOW_CONTEXT)

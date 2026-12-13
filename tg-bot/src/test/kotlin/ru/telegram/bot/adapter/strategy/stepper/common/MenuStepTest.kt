@@ -49,7 +49,7 @@ class MenuStepTest {
         assertAll(
             { assertNull(nextStep) },
             { assertEquals("Выберите действие.", request.firstValue.text) },
-            { assertEquals(listOf("Добавить доход", "Добавить расход", "Найти транзакции", "Удалить транзакцию", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text }) }
+            { assertEquals(listOf("Добавить доход", "Добавить расход", "Управление транзакциями", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text }) }
         )
     }
 

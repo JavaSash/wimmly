@@ -18,7 +18,7 @@ class CommonUtilsTest {
         strings = [
             "AddExpenseStep",
             "AskTransactionTypeStep",
-            "SearchTransactionsStep",
+            "TransactionCreatedStep",
         ]
     )
     fun `currentStepCode should convert class name to correct StepCode`(className: String) {

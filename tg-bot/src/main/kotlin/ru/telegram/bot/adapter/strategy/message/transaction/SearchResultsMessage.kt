@@ -28,6 +28,8 @@ class SearchResultsMessage(messageWriter: MessageWriter) : AbstractSendMessage<S
             val navigationRow = result.transactions.size
             if (result.page > 0) add(button(navigationRow, "← Назад", SearchPageAction.PREV))
             if (result.hasNext) add(button(navigationRow, "Далее →", SearchPageAction.NEXT))
+            add(button(navigationRow + 1, "К фильтрам", SearchPageAction.FILTERS))
+            add(button(navigationRow + 1, "В меню", SearchPageAction.MENU))
         }
     }
 }

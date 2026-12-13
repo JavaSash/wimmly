@@ -40,11 +40,10 @@ class SearchContextRepository(private val dslContext: DSLContext) {
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
     }
 
-    fun updateTrxId(chatId: Long, trxId: Long) {
+    fun updateTrxId(chatId: Long, trxId: Long): Boolean =
         dslContext.update(SEARCH_CONTEXT)
             .set(SEARCH_CONTEXT.TRX_ID, trxId)
-            .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
-    }
+            .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute() == 1
 
     fun clearTrxId(chatId: Long) {
         dslContext.update(SEARCH_CONTEXT)
