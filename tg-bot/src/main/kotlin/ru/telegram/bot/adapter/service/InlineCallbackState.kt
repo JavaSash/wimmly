@@ -38,9 +38,13 @@ internal fun CallbackQuery.screenSource(chatId: Long, step: StepCode): InlineScr
     return inlineScreen(chatId, step) { SearchPageCallbackCodec.token(callback, it) }
 }
 // TODO решение вызывает сомнения за счёт нахождения вне логических компонентов
-internal fun ChatContextRepository.reserveScreen(source: InlineScreenCallback): String? {
+internal fun ChatContextRepository.reserveScreen(source: InlineScreenCallback): String? =
+    reserveScreen(chatId = source.chatId, step = source.step, token = source.token)
+
+internal fun ChatContextRepository.reserveScreen(chatId: Long, step: StepCode, token: String): String? {
+    if (token.isScreenTransitionPending()) return null
     val pending = PENDING_SCREEN_PREFIX + UUID.randomUUID()
-    return pending.takeIf { replaceCallbackToken(source.chatId, source.step, source.token, pending) }
+    return pending.takeIf { replaceCallbackToken(chatId, step, token, pending) }
 }
 // TODO решение вызывает сомнения за счёт нахождения вне логических компонентов
 internal fun ChatContextRepository.acceptInlineCallback(

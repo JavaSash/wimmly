@@ -36,18 +36,28 @@ class ApplicationListener(
          * @param event consumes data from [ReceiverService]
          * Consumes [TgReceivedMessageEvent]
          */
-        @EventListener
+        @EventListener // todo обосновать логику
         fun onApplicationEvent(event: TgReceivedMessageEvent) {
             logger.info { "$$$ ApplicationListener TgReceivedMessageEvent: $event" }
-            logicContext.execute(chatId = event.chatId, message = event.message, stepCode = event.stepCode)
-            val nextStepCode = stepContext.next(event.chatId, event.stepCode)
-            if (nextStepCode != null) {
-                stepMessageBean().onApplicationEvent(
-                    TgStepMessageEvent(
-                        chatId = event.chatId,
-                        stepCode = nextStepCode
-                    )
-                )
+            val chatId = event.chatId
+            val step = event.stepCode
+            val token = if (step.requiresReservation()) chatContextRepository.getUser(chatId)?.text ?: return else null
+            val pending = token?.let {
+                chatContextRepository.reserveScreen(chatId = chatId, step = step, token = it) ?: return
+            }
+            val next = try {
+                logicContext.execute(chatId = chatId, message = event.message, stepCode = step)
+                stepContext.next(chatId, step)
+            } catch (error: Exception) {
+                if (pending != null) chatContextRepository.replaceCallbackToken(chatId, step, pending, token)
+                throw error
+            }
+            if (next == null) {
+                if (pending != null) chatContextRepository.replaceCallbackToken(chatId, step, pending, token)
+            } else if (pending == null) {
+                stepMessageBean().onApplicationEvent(TgStepMessageEvent(chatId, next))
+            } else if (chatContextRepository.advanceCallbackStep(chatId, step, pending, next)) {
+                messageService.sendMessageToBot(chatId, next)
             }
         }
     }

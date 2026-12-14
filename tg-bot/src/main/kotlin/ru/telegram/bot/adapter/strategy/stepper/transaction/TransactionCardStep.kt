@@ -20,7 +20,7 @@ class TransactionCardStep(
         val next = when {
             flow == StepCode.DELETE_TRANSACTION.name -> StepCode.SHOW_TRANSACTIONS
             SearchDeleteStateCodec.decode(flow)?.displayId != null -> StepCode.ASK_DELETE_TRANSACTION
-            EditTransactionState.decode(flow.orEmpty()).transactionId != null -> StepCode.EDIT_TRANSACTION
+            EditTransactionState.decode(flow) != null -> StepCode.EDIT_TRANSACTION
             else -> null
         }
         return errorService.resolveNextStep(context, next)

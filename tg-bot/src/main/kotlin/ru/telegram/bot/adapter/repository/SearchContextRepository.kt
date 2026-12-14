@@ -40,14 +40,16 @@ class SearchContextRepository(private val dslContext: DSLContext) {
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
     }
 
-    fun updateTrxId(chatId: Long, trxId: Long): Boolean =
+    fun updateTrxId(chatId: Long, trxId: Long, page: Int? = null): Boolean =
         dslContext.update(SEARCH_CONTEXT)
             .set(SEARCH_CONTEXT.TRX_ID, trxId)
+            .set(SEARCH_CONTEXT.PAGE, page)
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute() == 1
 
     fun clearTrxId(chatId: Long) {
         dslContext.update(SEARCH_CONTEXT)
             .setNull(SEARCH_CONTEXT.TRX_ID)
+            .setNull(SEARCH_CONTEXT.PAGE)
             .where(SEARCH_CONTEXT.CHAT_ID.eq(chatId)).execute()
     }
 
@@ -68,6 +70,7 @@ class SearchContextRepository(private val dslContext: DSLContext) {
     fun clearDialogState(chatId: Long) {
         dslContext.update(SEARCH_CONTEXT)
             .setNull(SEARCH_CONTEXT.TRX_ID)
+            .setNull(SEARCH_CONTEXT.PAGE)
             .setNull(SEARCH_CONTEXT.DATE_FROM)
             .setNull(SEARCH_CONTEXT.DATE_TO)
             .setNull(SEARCH_CONTEXT.TYPE)

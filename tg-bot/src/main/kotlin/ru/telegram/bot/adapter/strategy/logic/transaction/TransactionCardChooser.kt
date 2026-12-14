@@ -47,7 +47,9 @@ class TransactionCardChooser(
         val displayId = callback.displayId ?: return ExecuteStatus.NOTHING
         val transaction = ownedTransaction(chatId, displayId)
         val prepared = when (callback.action) {
-            SearchPageAction.EDIT -> editDraftService.initializeFromSearch(chatId, transaction, callback.page, pending)
+            SearchPageAction.EDIT -> editDraftService.initialize(
+                chatId = chatId, transaction = transaction, page = callback.page, pending = pending
+            )
             SearchPageAction.DELETE -> {
                 val flow = SearchDeleteStateCodec.encode(SearchDeleteState(callback.page, displayId))
                 contextRepository.updateReservedFlow(chatId, StepCode.TRANSACTION_CARD, pending, flow)

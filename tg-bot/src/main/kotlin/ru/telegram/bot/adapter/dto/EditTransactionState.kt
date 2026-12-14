@@ -10,37 +10,17 @@ enum class EditTransactionField(val button: String, val prompt: String) {
 
     val callbackData: String get() = "edit:field:$name"
 }
-
-/** Отсутствие UUID означает выбор записи, отсутствие поля при UUID — просмотр черновика. */
-data class EditTransactionState(
-    val transactionId: UUID? = null,
-    val field: EditTransactionField? = null,
-    val searchPage: Int? = null
-) {
+// todo вынести в общий компонент для всех классов с decode\encode
+data class EditTransactionState(val transactionId: UUID, val field: EditTransactionField? = null) {
     companion object {
-        fun decode(flow: String): EditTransactionState {
-            val isSearch = '@' in flow
-            val searchPage = if (isSearch) {
-                flow.substringAfter('@').toIntOrNull(36)?.takeIf { it >= 0 } ?: return EditTransactionState()
-            } else null
-            val edit = flow.substringBefore('@')
-            if (edit.isEmpty()) return EditTransactionState(searchPage = searchPage)
-            val id = runCatching { UUID.fromString(edit.substringBefore(':')) }.getOrNull()
-                ?: return EditTransactionState()
-            if (':' !in edit) return EditTransactionState(id, searchPage = searchPage)
-            val fieldCode = edit.substringAfter(':')
-            val field = EditTransactionField.entries.firstOrNull {
-                fieldCode == if (isSearch) it.name.take(2) else it.name
-            } ?: return EditTransactionState()
-            return EditTransactionState(id, field, searchPage)
+        fun decode(flow: String?): EditTransactionState? {
+            if (flow == null) return null
+            val id = runCatching { UUID.fromString(flow.substringBefore(':')) }.getOrNull() ?: return null
+            if (':' !in flow) return EditTransactionState(id)
+            val field = EditTransactionField.entries.firstOrNull { it.name == flow.substringAfter(':') } ?: return null
+            return EditTransactionState(id, field)
         }
     }
 
-    fun encode(): String {
-        // Search field codes keep the UUID, field and page within flow_context's 50 characters.
-        val edit = transactionId?.let { id ->
-            field?.let { "$id:${if (searchPage == null) it.name else it.name.take(2)}" } ?: id.toString()
-        }.orEmpty()
-        return searchPage?.let { "$edit@${it.toString(36)}" } ?: edit
-    }
+    fun encode(): String = field?.let { "$transactionId:${it.name}" } ?: transactionId.toString()
 }
