@@ -5,13 +5,11 @@ import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
-import ru.telegram.bot.adapter.dto.SearchDeleteState
-import ru.telegram.bot.adapter.dto.SearchDeleteStateCodec
 import ru.telegram.bot.adapter.dto.SearchSelection
 import ru.telegram.bot.adapter.dto.TransactionCardAction
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.repository.ChatContextRepository
-import ru.telegram.bot.adapter.repository.SearchContextRepository
+import ru.telegram.bot.adapter.service.DeleteTransactionContextService
 import ru.telegram.bot.adapter.service.EditTransactionDraftService
 import ru.telegram.bot.adapter.service.ErrorService
 import ru.telegram.bot.adapter.service.TransactionService
@@ -22,7 +20,7 @@ import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
 @Component
 class TransactionCardChooser(
     private val contextRepository: ChatContextRepository,
-    private val searchRepository: SearchContextRepository,
+    private val deleteContext: DeleteTransactionContextService,
     private val transactionService: TransactionService,
     private val editDraftService: EditTransactionDraftService,
     private val errorService: ErrorService
@@ -50,10 +48,9 @@ class TransactionCardChooser(
             SearchPageAction.EDIT -> editDraftService.initialize(
                 chatId = chatId, transaction = transaction, page = callback.page, pending = pending
             )
-            SearchPageAction.DELETE -> {
-                val flow = SearchDeleteStateCodec.encode(SearchDeleteState(callback.page, displayId))
-                contextRepository.updateReservedFlow(chatId, StepCode.TRANSACTION_CARD, pending, flow)
-            }
+            SearchPageAction.DELETE -> deleteContext.initialize(
+                chatId = chatId, displayId = displayId, page = callback.page, pending = pending
+            )
             else -> false
         }
         return if (prepared) ExecuteStatus.FINAL else ExecuteStatus.NOTHING
@@ -71,11 +68,7 @@ class TransactionCardChooser(
             val transaction = ownedTransaction(chatId, displayId)
             when (action) {
                 TransactionCardAction.EDIT -> editDraftService.initialize(chatId, transaction)
-                TransactionCardAction.DELETE -> {
-                    searchRepository.updateTrxId(chatId, transaction.displayId)
-                    contextRepository.updateFlowContext(chatId, StepCode.DELETE_TRANSACTION.name)
-                    contextRepository.updateAccept(chatId, false)
-                }
+                TransactionCardAction.DELETE -> if (!deleteContext.initialize(chatId, displayId)) return ExecuteStatus.NOTHING
             }
         } catch (error: Exception) {
             errorService.logError(

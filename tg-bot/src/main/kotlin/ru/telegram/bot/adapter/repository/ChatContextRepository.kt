@@ -43,16 +43,27 @@ class ChatContextRepository(private val dslContext: DSLContext) {
         if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP) {
             update.setNull(CHAT_CONTEXT.TEXT)
         }
+        // TODO привязка к конкретному флоу
+        if (stepCode == StepCode.SEARCH_RESULTS) update.setNull(CHAT_CONTEXT.PREV_STEP)
         return update
             .where(CHAT_CONTEXT.ID.eq(chatId)).returning().fetchOne()!!.into(ChatContext::class.java)
     }
 
     // Обновление данных пришедших от кнопок
-    fun updateAccept(chatId: Long, accept: Boolean) {
+    fun updateAccept(chatId: Long, accept: Boolean?) {
         dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.ACCEPT, accept)
             .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
     }
+// todo можно просто через updateAccept()
+    fun updateReservedAccept(chatId: Long, stepCode: StepCode, token: String, accept: Boolean): Boolean =
+        dslContext.update(CHAT_CONTEXT)
+            .set(CHAT_CONTEXT.ACCEPT, accept)
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
+            .and(CHAT_CONTEXT.TEXT.eq(token))
+            .and(CHAT_CONTEXT.ACCEPT.isNull)
+            .execute() == 1
 
     fun updateText(chatId: Long, txt: String?) {
         dslContext.update(CHAT_CONTEXT)
@@ -100,13 +111,15 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .execute() == 1
     }
 
-    fun updateReservedFlow(chatId: Long, stepCode: StepCode, token: String, flow: String): Boolean =
-        dslContext.update(CHAT_CONTEXT)
+    fun updateReservedFlow(chatId: Long, stepCode: StepCode, token: String, flow: String?, expectedFlow: String? = null): Boolean {
+        val update = dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.FLOW_CONTEXT, flow)
             .where(CHAT_CONTEXT.ID.eq(chatId))
             .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
             .and(CHAT_CONTEXT.TEXT.eq(token))
-            .execute() == 1
+        if (expectedFlow != null) update.and(CHAT_CONTEXT.FLOW_CONTEXT.eq(expectedFlow))
+        return update.execute() == 1
+    }
 
     fun updateErrorMsgAndErrorStep(chatId: Long, errorMsg: String, errorStep: StepCode) {
         dslContext.update(CHAT_CONTEXT)
@@ -114,11 +127,13 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .set(CHAT_CONTEXT.ERROR_STEP, errorStep.toString())
             .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
     }
-
-    fun updateFlowContext(chatId: Long, flow: String) {
-        dslContext.update(CHAT_CONTEXT)
+// todo можно оставить 1 метод обновления флоу
+    fun updateFlowContext(chatId: Long, flow: String, expectedFlow: String? = null): Boolean {
+        val update = dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.FLOW_CONTEXT, flow)
-            .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
+            .where(CHAT_CONTEXT.ID.eq(chatId))
+        if (expectedFlow != null) update.and(CHAT_CONTEXT.FLOW_CONTEXT.eq(expectedFlow))
+        return update.execute() == 1
     }
 
     fun clearDialogState(chatId: Long) {

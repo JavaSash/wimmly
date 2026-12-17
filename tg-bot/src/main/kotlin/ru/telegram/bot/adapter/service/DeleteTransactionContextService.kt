@@ -22,6 +22,7 @@ class DeleteTransactionContextService(
         }
         if (!prepared) return false
         contextRepository.updateAccept(chatId, null)
+        // todo убрать везде использование check(), require()
         check(searchRepository.updateTrxId(chatId = chatId, trxId = displayId, page = page))
         return true
     }
@@ -40,6 +41,7 @@ class DeleteTransactionContextService(
         }
         val updated = contextRepository.updateReservedFlow(
             chatId = chatId,
+            // todo шаг должен определяться в степере
             stepCode = if (confirmed) StepCode.REMOVE_TRANSACTION else StepCode.ASK_DELETE_TRANSACTION,
             token = token,
             flow = flow,

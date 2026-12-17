@@ -26,6 +26,14 @@ class TransactionService(
         txClient.getTransactionsWithFilters(rq)
 
     fun getUserTransactionByDisplayId(chatId: Long, displayId: Long): TransactionRs? =
+        findByDisplayId(chatId, displayId).firstOrNull { it.userId == chatId.toString() && it.displayId == displayId }
+
+    fun removeTransaction(chatId: Long, trxId: Long) {
+        txClient.deleteByDisplayId(userId = chatId, displayId = trxId)
+        check(findByDisplayId(chatId, trxId).isEmpty()) { "Удаление транзакции не подтверждено" }
+    }
+
+    private fun findByDisplayId(chatId: Long, displayId: Long): List<TransactionRs> =
         txClient.getTransactionsWithFilters(
             rq = TransactionSearchRq(
                 type = null,
@@ -34,7 +42,5 @@ class TransactionService(
                 limit = 1, // stub, not used in search
                 displayId = displayId
             )
-        ).firstOrNull { it.userId == chatId.toString() && it.displayId == displayId }
-
-    fun removeTransaction(chatId: Long, trxId: Long) = txClient.deleteByDisplayId(userId = chatId, displayId = trxId)
+        )
 }

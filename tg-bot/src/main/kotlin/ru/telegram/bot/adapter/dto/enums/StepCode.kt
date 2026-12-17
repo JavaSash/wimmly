@@ -47,7 +47,7 @@ enum class StepCode(val type: StepType, val botPause: Boolean) {
     SEARCH_RESULTS(StepType.INLINE_KEYBOARD_MARKUP, true),
     SHOW_TRANSACTIONS(StepType.SEND_MESSAGE, false),
     EDIT_TRANSACTION(StepType.INLINE_KEYBOARD_MARKUP, true),
-    DELETE_TRANSACTION(StepType.NO_MESSAGE, false), // Только flowContext для удаления из карточки созданной транзакции
+    DELETE_TRANSACTION(StepType.NO_MESSAGE, false), // Маркер удаления из карточки
     ASK_DELETE_TRANSACTION(StepType.INLINE_KEYBOARD_MARKUP, true),
     REMOVE_TRANSACTION(StepType.NO_MESSAGE, false),
     TRANSACTION_REMOVED(StepType.SEND_MESSAGE, false),

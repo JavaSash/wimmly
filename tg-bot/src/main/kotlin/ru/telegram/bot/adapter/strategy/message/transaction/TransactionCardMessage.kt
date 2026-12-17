@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component
 import ru.telegram.bot.adapter.dto.MarkupDataDto
 import ru.telegram.bot.adapter.dto.TransactionCardAction
 import ru.telegram.bot.adapter.dto.enums.SearchPageAction
+import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.service.MessageWriter
 import ru.telegram.bot.adapter.strategy.dto.SearchPageCallback
 import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
@@ -21,7 +22,9 @@ class TransactionCardMessage(
     override fun inlineButtons(chatId: Long, data: SearchResultCardDto?): List<MarkupDataDto> {
         val card = checkNotNull(data)
         val back = SearchPageCallback(version = card.version, page = card.page, action = SearchPageAction.RETURN)
-        val returnButton = MarkupDataDto(rowPos = 1, text = "К результатам", callbackData = SearchPageCallbackCodec.encode(back))
+        // todo это не ответственность месседж класса определение флоу
+        val label = if (card.from == StepCode.SEARCH_RESULTS.name) "К результатам" else "В меню"
+        val returnButton = MarkupDataDto(rowPos = 1, text = label, callbackData = SearchPageCallbackCodec.encode(back))
         return listOf(returnButton) + actionButtons { action ->
             val searchAction = when (action) {
                 TransactionCardAction.EDIT -> SearchPageAction.EDIT

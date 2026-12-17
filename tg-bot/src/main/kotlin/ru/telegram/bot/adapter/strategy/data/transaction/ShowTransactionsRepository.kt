@@ -52,11 +52,6 @@ class ShowTransactionsRepository(
                 )
             }
 
-            StepCode.DELETE_TRANSACTION -> {
-                transactionService.getUserTransactionByDisplayId(chatId, searchCtx.trxId!!)
-                    ?.let { listOf(it) }
-                    ?: emptyList()
-            }
 
             else -> {
                 logger.error { "$$$ Not supported flow: $flowCtx for ShowTransactions Step" }

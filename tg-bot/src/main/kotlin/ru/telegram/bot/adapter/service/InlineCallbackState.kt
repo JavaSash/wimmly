@@ -18,7 +18,7 @@ class InlineCallbackState(private val chatContextRepository: ChatContextReposito
 
     @EventListener
     fun rememberInlineMessage(event: TgInlineMessageSentEvent) {
-        chatContextRepository.updateText(event.chatId, event.messageId.toString())
+        chatContextRepository.updateText(event.chatId, event.token)
     }
 }
 

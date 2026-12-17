@@ -13,9 +13,11 @@ class TransactionCardRepository(
     private val transactions: ShowTransactionsRepository
 ) : AbstractRepository<SearchResultCardDto>() {
     override fun getData(chatId: Long): SearchResultCardDto {
-        val selection = checkNotNull(SearchSelection.decode(contextRepository.getUser(chatId)?.flowContext))
+        // todo заменить везде checkNotNull на выброс кастомных исключений
+        val context = checkNotNull(contextRepository.getUser(chatId))
+        val selection = checkNotNull(SearchSelection.decode(context.flowContext))
         val transaction = transactions.findOwnedTransaction(chatId, checkNotNull(selection.displayId))
             ?: throw ValidationException("Транзакция недоступна")
-        return SearchResultCardDto(transaction, selection.page)
+        return SearchResultCardDto(transaction = transaction, page = selection.page, from = context.prevStep)
     }
 }

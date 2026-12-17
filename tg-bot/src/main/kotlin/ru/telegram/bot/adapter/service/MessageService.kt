@@ -139,9 +139,12 @@ class MessageService(
 
     fun sendResponse(chatId: Long, response: SendMessage, registerInline: Boolean = true) {
         val message = telegramClient.execute(response)
-        if (!registerInline || response.replyMarkup !is InlineKeyboardMarkup) return
+        if (!registerInline) return
+        val markup = response.replyMarkup as? InlineKeyboardMarkup ?: return
         val messageId = message?.messageId ?: return
-        applicationEventPublisher.publishEvent(TgInlineMessageSentEvent(chatId, messageId))
+        val callback = SearchPageCallbackCodec.parse(markup.keyboard.firstOrNull()?.firstOrNull()?.callbackData)
+        val token = callback?.let { SearchPageCallbackCodec.token(it, messageId) } ?: messageId.toString()
+        applicationEventPublisher.publishEvent(TgInlineMessageSentEvent(chatId = chatId, messageId = messageId, token = token))
     }
 
     private fun sendPhoto(chatId: Long, stepCode: StepCode): SendPhoto {
@@ -190,7 +193,7 @@ class MessageService(
         StepCode.REPORTS -> BotMenu.keyboard(BotMenu.reports.keys)
         StepCode.MAIN_MENU, StepCode.HELP, StepCode.INFO, StepCode.COMMANDS,
         StepCode.BALANCE, StepCode.REPORT_TODAY, StepCode.REPORT_WEEK,
-        StepCode.REPORT_MONTH, StepCode.REPORT_YEAR, StepCode.TRANSACTION_REMOVED ->
+        StepCode.REPORT_MONTH, StepCode.REPORT_YEAR ->
             BotMenu.keyboard(BotMenu.main.keys)
         else -> null
     }
