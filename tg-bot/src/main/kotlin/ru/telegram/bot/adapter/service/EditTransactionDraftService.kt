@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.service
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.EditTransactionField
 import ru.telegram.bot.adapter.dto.EditTransactionState
 import ru.telegram.bot.adapter.dto.SearchSelection
@@ -30,8 +31,9 @@ class EditTransactionDraftService(
         val flow = EditTransactionState(transaction.id).encode()
         if (pending == null) {
             contextRepository.updateFlowContext(chatId, flow)
-        } else if (!contextRepository.updateReservedFlow(chatId, StepCode.TRANSACTION_CARD, pending, flow)) {
-            return false
+        } else {
+            val screen = ExpectedScreen(StepCode.TRANSACTION_CARD, pending)
+            if (!contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) return false
         }
         draftRepository.initializeForEdit(chatId, transaction)
         check(searchRepository.updateTrxId(chatId = chatId, trxId = transaction.displayId, page = page))
@@ -42,7 +44,8 @@ class EditTransactionDraftService(
     fun finish(chatId: Long, pending: String): Boolean {
         val page = searchRepository.findById(chatId)?.page
         val flow = page?.let { SearchSelection(it).encode() }.orEmpty()
-        if (!contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, pending, flow)) return false
+        val screen = ExpectedScreen(StepCode.EDIT_TRANSACTION, pending)
+        if (!contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) return false
         draftRepository.clearDialogState(chatId)
         searchRepository.clearTrxId(chatId)
         return true
@@ -52,7 +55,8 @@ class EditTransactionDraftService(
     fun change(chatId: Long, state: EditTransactionState, input: String?, token: String): Boolean {
         val field = state.field ?: return false
         val flow = state.copy(field = null).encode()
-        if (!contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, token, flow)) return false
+        val screen = ExpectedScreen(StepCode.EDIT_TRANSACTION, token)
+        if (!contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) return false
         when (field) {
             EditTransactionField.CATEGORY -> draftRepository.updateCategory(chatId, input ?: throw ValidationException(field.prompt))
             EditTransactionField.AMOUNT -> draftRepository.updateAmount(chatId, parseAmount(input))

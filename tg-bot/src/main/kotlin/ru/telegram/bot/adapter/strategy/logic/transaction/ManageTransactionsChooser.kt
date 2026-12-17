@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.strategy.logic.transaction
 
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.SearchFilterAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
@@ -24,7 +25,8 @@ class ManageTransactionsChooser(
             SearchFilterAction.CATEGORY -> StepCode.MANAGE_TRANSACTIONS.name
             else -> action.callbackData
         }
-        if (!contextRepository.updateReservedFlow(chatId, StepCode.MANAGE_TRANSACTIONS, pending, flow)) {
+        val screen = ExpectedScreen(StepCode.MANAGE_TRANSACTIONS, pending)
+        if (!contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) {
             return ExecuteStatus.NOTHING
         }
         when (action) {

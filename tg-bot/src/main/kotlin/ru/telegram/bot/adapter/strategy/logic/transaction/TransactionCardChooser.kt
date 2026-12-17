@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.strategy.logic.transaction
 
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
@@ -37,7 +38,8 @@ class TransactionCardChooser(
         if (selection != null && selection.page != callback.page) return ExecuteStatus.NOTHING
         if (callback.action == SearchPageAction.RETURN) {
             val flow = SearchSelection(callback.page).encode()
-            return if (contextRepository.updateReservedFlow(chatId, StepCode.TRANSACTION_CARD, pending, flow)) {
+            val screen = ExpectedScreen(StepCode.TRANSACTION_CARD, pending)
+            return if (contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) {
                 ExecuteStatus.BACK
             } else ExecuteStatus.NOTHING
         }

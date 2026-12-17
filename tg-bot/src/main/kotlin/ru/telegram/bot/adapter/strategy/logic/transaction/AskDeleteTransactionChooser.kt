@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.strategy.logic.transaction
 
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.repository.ChatContextRepository
@@ -21,8 +22,8 @@ class AskDeleteTransactionChooser(private val chatContextRepository: ChatContext
             NO -> false
             else -> return ExecuteStatus.NOTHING
         }
-        val saved = chatContextRepository.updateReservedAccept(
-            chatId = chatId, stepCode = StepCode.ASK_DELETE_TRANSACTION, token = pending, accept = accept
+        val saved = chatContextRepository.updateAccept(
+            chatId = chatId, accept = accept, expectedScreen = ExpectedScreen(StepCode.ASK_DELETE_TRANSACTION, pending)
         )
         return if (saved) ExecuteStatus.FINAL else ExecuteStatus.NOTHING
     }

@@ -5,6 +5,7 @@ import org.jooq.DSLContext
 import org.springframework.stereotype.Repository
 import ru.telegram.bot.adapter.domain.tables.tables.ChatContext.Companion.CHAT_CONTEXT
 import ru.telegram.bot.adapter.domain.tables.tables.pojos.ChatContext
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.dto.enums.StepType
 /*
@@ -43,27 +44,23 @@ class ChatContextRepository(private val dslContext: DSLContext) {
         if (stepCode.type == StepType.INLINE_KEYBOARD_MARKUP) {
             update.setNull(CHAT_CONTEXT.TEXT)
         }
-        // TODO привязка к конкретному флоу
-        if (stepCode == StepCode.SEARCH_RESULTS) update.setNull(CHAT_CONTEXT.PREV_STEP)
         return update
             .where(CHAT_CONTEXT.ID.eq(chatId)).returning().fetchOne()!!.into(ChatContext::class.java)
     }
 
-    // Обновление данных пришедших от кнопок
-    fun updateAccept(chatId: Long, accept: Boolean?) {
+    fun updatePrevStep(chatId: Long, prevStep: StepCode?, expectedScreen: ExpectedScreen): Boolean =
         dslContext.update(CHAT_CONTEXT)
-            .set(CHAT_CONTEXT.ACCEPT, accept)
-            .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
-    }
-// todo можно просто через updateAccept()
-    fun updateReservedAccept(chatId: Long, stepCode: StepCode, token: String, accept: Boolean): Boolean =
-        dslContext.update(CHAT_CONTEXT)
-            .set(CHAT_CONTEXT.ACCEPT, accept)
-            .where(CHAT_CONTEXT.ID.eq(chatId))
-            .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
-            .and(CHAT_CONTEXT.TEXT.eq(token))
-            .and(CHAT_CONTEXT.ACCEPT.isNull)
+            .set(CHAT_CONTEXT.PREV_STEP, prevStep?.name)
+            .where(matchContext(chatId, expectedScreen))
             .execute() == 1
+
+    fun updateAccept(chatId: Long, accept: Boolean?, expectedScreen: ExpectedScreen? = null): Boolean {
+        val update = dslContext.update(CHAT_CONTEXT)
+            .set(CHAT_CONTEXT.ACCEPT, accept)
+            .where(matchContext(chatId, expectedScreen))
+        if (expectedScreen != null && accept != null) update.and(CHAT_CONTEXT.ACCEPT.isNull)
+        return update.execute() == 1
+    }
 
     fun updateText(chatId: Long, txt: String?) {
         dslContext.update(CHAT_CONTEXT)
@@ -111,27 +108,17 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .execute() == 1
     }
 
-    fun updateReservedFlow(chatId: Long, stepCode: StepCode, token: String, flow: String?, expectedFlow: String? = null): Boolean {
-        val update = dslContext.update(CHAT_CONTEXT)
-            .set(CHAT_CONTEXT.FLOW_CONTEXT, flow)
-            .where(CHAT_CONTEXT.ID.eq(chatId))
-            .and(CHAT_CONTEXT.STEP_CODE.eq(stepCode.name))
-            .and(CHAT_CONTEXT.TEXT.eq(token))
-        if (expectedFlow != null) update.and(CHAT_CONTEXT.FLOW_CONTEXT.eq(expectedFlow))
-        return update.execute() == 1
-    }
-
     fun updateErrorMsgAndErrorStep(chatId: Long, errorMsg: String, errorStep: StepCode) {
         dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.ERROR_MSG, errorMsg)
             .set(CHAT_CONTEXT.ERROR_STEP, errorStep.toString())
             .where(CHAT_CONTEXT.ID.eq(chatId)).execute()
     }
-// todo можно оставить 1 метод обновления флоу
-    fun updateFlowContext(chatId: Long, flow: String, expectedFlow: String? = null): Boolean {
+
+    fun updateFlowContext(chatId: Long, flow: String?, expectedFlow: String? = null, expectedScreen: ExpectedScreen? = null): Boolean {
         val update = dslContext.update(CHAT_CONTEXT)
             .set(CHAT_CONTEXT.FLOW_CONTEXT, flow)
-            .where(CHAT_CONTEXT.ID.eq(chatId))
+            .where(matchContext(chatId, expectedScreen))
         if (expectedFlow != null) update.and(CHAT_CONTEXT.FLOW_CONTEXT.eq(expectedFlow))
         return update.execute() == 1
     }
@@ -155,5 +142,12 @@ class ChatContextRepository(private val dslContext: DSLContext) {
             .setNull(CHAT_CONTEXT.ERROR_STEP)
             .where(CHAT_CONTEXT.ID.eq(chatId))
             .execute()
+    }
+
+    private fun matchContext(chatId: Long, expectedScreen: ExpectedScreen?): org.jooq.Condition {
+        val condition = CHAT_CONTEXT.ID.eq(chatId)
+        if (expectedScreen == null) return condition
+        return condition.and(CHAT_CONTEXT.STEP_CODE.eq(expectedScreen.stepCode.name))
+            .and(CHAT_CONTEXT.TEXT.eq(expectedScreen.token))
     }
 }

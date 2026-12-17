@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.service
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.SearchSelection
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.repository.ChatContextRepository
@@ -15,11 +16,11 @@ class DeleteTransactionContextService(
     @Transactional
     fun initialize(chatId: Long, displayId: Long, page: Int? = null, pending: String? = null): Boolean {
         val flow = StepCode.DELETE_TRANSACTION.name
-        val prepared = if (pending == null) {
-            contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedFlow = StepCode.TRANSACTION_CARD.name)
-        } else {
-            contextRepository.updateReservedFlow(chatId = chatId, stepCode = StepCode.TRANSACTION_CARD, token = pending, flow = flow)
-        }
+        val prepared = contextRepository.updateFlowContext(
+            chatId = chatId, flow = flow,
+            expectedFlow = if (pending == null) StepCode.TRANSACTION_CARD.name else null,
+            expectedScreen = pending?.let { ExpectedScreen(StepCode.TRANSACTION_CARD, it) }
+        )
         if (!prepared) return false
         contextRepository.updateAccept(chatId, null)
         // todo убрать везде использование check(), require()
@@ -39,13 +40,11 @@ class DeleteTransactionContextService(
         } else {
             SearchSelection(selection.page ?: 0, displayId).encode()
         }
-        val updated = contextRepository.updateReservedFlow(
-            chatId = chatId,
-            // todo шаг должен определяться в степере
-            stepCode = if (confirmed) StepCode.REMOVE_TRANSACTION else StepCode.ASK_DELETE_TRANSACTION,
-            token = token,
-            flow = flow,
-            expectedFlow = StepCode.DELETE_TRANSACTION.name
+        // todo шаг должен определяться в степере
+        val step = if (confirmed) StepCode.REMOVE_TRANSACTION else StepCode.ASK_DELETE_TRANSACTION
+        val updated = contextRepository.updateFlowContext(
+            chatId = chatId, flow = flow, expectedFlow = StepCode.DELETE_TRANSACTION.name,
+            expectedScreen = ExpectedScreen(step, token)
         )
         if (!updated) return null
         contextRepository.updateAccept(chatId, null)

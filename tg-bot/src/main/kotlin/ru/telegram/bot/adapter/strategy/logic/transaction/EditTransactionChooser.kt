@@ -4,6 +4,7 @@ import mu.KLogging
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
 import org.telegram.telegrambots.meta.api.objects.message.Message
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.EditTransactionField
 import ru.telegram.bot.adapter.dto.EditTransactionState
@@ -68,7 +69,8 @@ class EditTransactionChooser(
             else -> EditTransactionField.entries.firstOrNull { it.callbackData == action } ?: return ExecuteStatus.NOTHING
         }
         val flow = state.copy(field = nextField).encode()
-        return if (contextRepository.updateReservedFlow(chatId, StepCode.EDIT_TRANSACTION, pending, flow)) {
+        val screen = ExpectedScreen(StepCode.EDIT_TRANSACTION, pending)
+        return if (contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) {
             ExecuteStatus.FINAL
         } else ExecuteStatus.NOTHING
     }

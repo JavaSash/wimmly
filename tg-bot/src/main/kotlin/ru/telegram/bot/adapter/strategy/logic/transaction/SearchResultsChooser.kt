@@ -2,6 +2,7 @@ package ru.telegram.bot.adapter.strategy.logic.transaction
 
 import org.springframework.stereotype.Component
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery
+import ru.telegram.bot.adapter.dto.ExpectedScreen
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
 import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
@@ -25,7 +26,8 @@ class SearchResultsChooser(private val contextRepository: ChatContextRepository)
             SearchPageAction.MENU -> SearchPageAction.MENU.name
             else -> return ExecuteStatus.NOTHING
         }
-        if (!contextRepository.updateReservedFlow(chatId, StepCode.SEARCH_RESULTS, pending, flow)) return ExecuteStatus.NOTHING
+        val screen = ExpectedScreen(StepCode.SEARCH_RESULTS, pending)
+        if (!contextRepository.updateFlowContext(chatId = chatId, flow = flow, expectedScreen = screen)) return ExecuteStatus.NOTHING
         return if (callback.action == SearchPageAction.FILTERS) ExecuteStatus.BACK else ExecuteStatus.FINAL
     }
 
