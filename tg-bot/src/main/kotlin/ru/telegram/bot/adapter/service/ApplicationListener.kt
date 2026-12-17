@@ -159,7 +159,7 @@ class ApplicationListener(
                     chatContextRepository.replaceCallbackToken(chatId, source.step, pending, source.token)
                 }
                 logger.warn(error) { "Не удалось обработать callback для чата $chatId" }
-                val notice = if (error is ValidationException) error.message else "Не удалось обновить экран. Вернитесь в меню через /menu."
+                val notice = if (error is ValidationException) error.message else "Не удалось обновить экран. Вернитесь в меню через /menu"
                 messageService.answerCallback(source.callbackId, notice)
             }
         }

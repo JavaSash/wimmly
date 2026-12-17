@@ -48,7 +48,7 @@ class SelectCategoryChooser(
         } else {
             errorService.logError(
                 chatId = chatId,
-                exc = ValidationException("Эта категория больше недоступна. Выберите категорию из обновлённого списка."),
+                exc = ValidationException("Эта категория больше недоступна. Выберите категорию из обновлённого списка"),
                 data = selectedCategoryCode,
                 errorStep = StepCode.SELECT_CATEGORY
             )

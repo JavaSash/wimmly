@@ -81,21 +81,21 @@ class EditTransactionChooser(
                 ExecuteStatus.FINAL
             } else ExecuteStatus.NOTHING
         } catch (error: ValidationException) {
-            retry(chatId, error.message ?: "Проверьте введённое значение.")
+            retry(chatId, error.message ?: "Проверьте введённое значение")
         }
 
     private fun save(chatId: Long, state: EditTransactionState, pending: String): ExecuteStatus {
         val draft = draftRepository.getTransactionDraft(chatId)
         if (draft == null || draft.chatId != chatId || draft.type == null || draft.category == null ||
             draft.date == null || draft.amount == null) {
-            return retry(chatId, "Черновик недоступен. Нажмите «Отменить».")
+            return retry(chatId, "Черновик недоступен. Нажмите «Отменить»")
         }
         try {
             val updated = transactionService.updateTransaction(state.transactionId, draft)
             check(updated.id == state.transactionId && updated.userId == chatId.toString())
         } catch (error: Exception) {
             logger.warn(error) { "Сохранение транзакции не подтверждено для чата $chatId" }
-            return retry(chatId, "Сохранение не подтверждено. Попробуйте сохранить ещё раз или отмените действие.")
+            return retry(chatId, "Сохранение не подтверждено. Попробуйте сохранить ещё раз или отмените действие")
         }
         return finish(chatId, pending)
     }
