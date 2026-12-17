@@ -49,13 +49,14 @@ class MenuStateServiceTest : DbBasicTest() {
         searchCtxRepo.createSearchContext(CHAT_ID)
         trxDraftRepo.updateAmount(CHAT_ID, AMOUNT_100)
         searchCtxRepo.updateTrxId(CHAT_ID, TRX_ID)
+        searchCtxRepo.updateCategory(CHAT_ID, "category")
         chatCtxRepo.updateFlowContext(CHAT_ID, StepCode.DELETE_TRANSACTION.name)
         chatCtxRepo.updateAccept(CHAT_ID, true)
         chatCtxRepo.updateErrorMsgAndErrorStep(CHAT_ID, "Ошибка ввода", StepCode.ENTER_AMOUNT)
     }
 
     @ParameterizedTest
-    @EnumSource(value = StepCode::class, names = ["TRANSACTION_BUILDER", "ASK_DELETE_TRANSACTION"])
+    @EnumSource(value = StepCode::class, names = ["TRANSACTION_BUILDER", "ASK_DELETE_TRANSACTION", "EDIT_TRANSACTION"])
     fun `menu clears pending dialogue and rejects its old button after reopening the same step`(step: StepCode) {
         chatCtxRepo.updateUserStep(CHAT_ID, step)
         chatCtxRepo.updateText(CHAT_ID, "41")
@@ -72,7 +73,8 @@ class MenuStateServiceTest : DbBasicTest() {
             { assertNull(context.errorStep) },
             { assertNull(context.errorMsg) },
             { assertNull(trxDraftRepo.getTransactionDraft(CHAT_ID)?.amount) },
-            { assertNull(searchCtxRepo.findById(CHAT_ID)?.trxId) }
+            { assertNull(searchCtxRepo.findById(CHAT_ID)?.trxId) },
+            { assertNull(searchCtxRepo.findById(CHAT_ID)?.category) }
         )
 
         chatCtxRepo.updateUserStep(CHAT_ID, step)
@@ -84,7 +86,7 @@ class MenuStateServiceTest : DbBasicTest() {
         val receiver = ReceiverService(ApplicationEventPublisher {
             listener.callbackMessageBean().onApplicationEvent(it as TgReceivedCallbackEvent)
         }, chatCtxRepo)
-        whenever(logic.execute(eq(CHAT_ID), any<CallbackQuery>(), eq(step)))
+        whenever(logic.executeGuarded(eq(CHAT_ID), any<CallbackQuery>(), eq(step), any()))
             .thenReturn(ExecuteStatus.HANDLED)
         receiver.execute(callbackUpdate(step, 41))
         assertEquals("42", chatCtxRepo.getUser(CHAT_ID)?.text)
@@ -94,7 +96,7 @@ class MenuStateServiceTest : DbBasicTest() {
         if (step == StepCode.TRANSACTION_BUILDER) {
             verify(messages).sendMessageToBot(CHAT_ID, StepCode.CREATE_TRANSACTION)
         } else {
-            verify(logic).execute(eq(CHAT_ID), any<CallbackQuery>(), eq(step))
+            verify(logic).executeGuarded(eq(CHAT_ID), any<CallbackQuery>(), eq(step), any())
         }
     }
 

@@ -8,7 +8,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
-import org.mockito.kotlin.never
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verify
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
@@ -44,12 +45,12 @@ class AskDateChooserTest {
         assertAll(
             { assertEquals(ExecuteStatus.FINAL, result) },
             { verify(chatContextRepository).updateAccept(chatId, true) },
-            { verify(transactionDraftRepository, never()).updateTransactionDate(any(), any()) },
+            { verifyNoInteractions(transactionDraftRepository) },
         )
     }
 
     @Test
-    fun `execute should set accept false and clear comment for NO`() {
+    fun `execute should set accept false and use the current date for NO`() {
         val callback = formCallbackQuery(data = NO)
 
         val result = chooser.execute(chatId, callback)
@@ -57,7 +58,7 @@ class AskDateChooserTest {
         assertAll(
             { assertEquals(ExecuteStatus.FINAL, result) },
             { verify(chatContextRepository).updateAccept(chatId, false) },
-            { verify(transactionDraftRepository).updateTransactionDate(any(), any()) },
+            { verify(transactionDraftRepository).updateTransactionDate(eq(chatId), any()) },
         )
     }
 
@@ -70,8 +71,8 @@ class AskDateChooserTest {
 
         assertAll(
             { assertEquals(ExecuteStatus.NOTHING, result) },
-            { verify(chatContextRepository, never()).updateAccept(any(), any()) },
-            { verify(transactionDraftRepository, never()).updateTransactionDate(any(), any()) },
+            { verifyNoInteractions(chatContextRepository) },
+            { verifyNoInteractions(transactionDraftRepository) },
         )
     }
 }

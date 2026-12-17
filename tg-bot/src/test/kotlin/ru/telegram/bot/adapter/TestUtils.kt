@@ -24,7 +24,6 @@ import ru.telegram.bot.adapter.dto.view.CategoryInfo
 import ru.telegram.bot.adapter.strategy.dto.ReportDetail
 import ru.telegram.bot.adapter.strategy.dto.ReportDto
 import ru.telegram.bot.adapter.strategy.dto.ReportDto.Companion.TODAY
-import ru.telegram.bot.adapter.strategy.dto.ShowTransactionsDto
 import ru.telegram.bot.adapter.strategy.dto.TransactionItem
 import ru.telegram.bot.adapter.utils.Constants.Transaction.EXPENSE
 import ru.telegram.bot.adapter.utils.Constants.Transaction.INCOME
@@ -131,8 +130,6 @@ fun formCategoryInfo(
         percentage = "1",
         isExpense = isExpense
     )
-
-fun formShowTransactionsDto(trx: List<TransactionItem>) = ShowTransactionsDto(trx)
 
 fun formTransactionItem(amount: BigDecimal = AMOUNT_100) =
     TransactionItem(

@@ -1,6 +1,7 @@
 package ru.telegram.bot.adapter.service
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.assertThrows
@@ -12,6 +13,7 @@ import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -20,6 +22,7 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardRemove
 import org.telegram.telegrambots.meta.generics.TelegramClient
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.MarkupDataDto
@@ -52,8 +55,8 @@ class MessageServiceTest {
     private val msg = "msg"
 
     @ParameterizedTest
-    @EnumSource(value = StepCode::class, names = ["HELP", "BALANCE", "REPORT_TODAY", "REPORT_WEEK", "REPORT_MONTH", "REPORT_YEAR", "TRANSACTION_REMOVED"])
-    fun `help balance reports and deletion confirmation carry the main menu`(step: StepCode) {
+    @EnumSource(value = StepCode::class, names = ["HELP", "BALANCE", "REPORT_TODAY", "REPORT_WEEK", "REPORT_MONTH", "REPORT_YEAR"])
+    fun `help balance and reports carry the main menu`(step: StepCode) {
         whenever(messageContext.getMessage(chatId, step)).thenReturn(MessageModelDto(message = msg, inlineButtons = emptyList()))
 
         messageService.sendMessageToBot(chatId, step)
@@ -62,6 +65,28 @@ class MessageServiceTest {
         verify(telegramClient).execute(request.capture())
         val keyboard = request.firstValue.replyMarkup as ReplyKeyboardMarkup
         assertEquals(listOf("Добавить доход", "Добавить расход", "Управление транзакциями", "Баланс", "Отчёты", "Справка", "О боте"), keyboard.keyboard.flatten().map { it.text })
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StepCode::class, names = ["MENU", "SEARCH_RESULTS"])
+    fun `deletion confirmation sends its text before continuing to the selected destination`(destination: StepCode) {
+        val step = StepCode.TRANSACTION_REMOVED
+        whenever(messageContext.getMessage(chatId, step)).thenReturn(MessageModelDto(message = msg, inlineButtons = emptyList()))
+        whenever(stepContext.next(chatId, step)).thenReturn(destination)
+        val sent = argumentCaptor<SendMessage>()
+        val transition = argumentCaptor<TgStepMessageEvent>()
+
+        messageService.sendMessageToBot(chatId, step)
+
+        inOrder(telegramClient, applicationEventPublisher) {
+            verify(telegramClient).execute(sent.capture())
+            verify(applicationEventPublisher).publishEvent(transition.capture())
+        }
+        assertAll(
+            { assertEquals(msg, sent.firstValue.text) },
+            { assertInstanceOf(ReplyKeyboardRemove::class.java, sent.firstValue.replyMarkup) },
+            { assertEquals(destination, transition.firstValue.stepCode) }
+        )
     }
 
     @Test

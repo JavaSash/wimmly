@@ -36,6 +36,29 @@ class ChatContextRepositoryTest : DbBasicTest() {
     }
 
     @Test
+    fun `card origin is nullable and only changes on the current screen transition`() {
+        val user = chatCtxRepo.createUser(CHAT_ID)
+        assertNull(user.prevStep)
+        chatCtxRepo.updateUserStep(CHAT_ID, StepCode.SEARCH_RESULTS)
+        chatCtxRepo.updateText(CHAT_ID, "current")
+
+        assertFalse(chatCtxRepo.advanceCallbackStep(
+            chatId = CHAT_ID, currentStep = StepCode.SEARCH_RESULTS, token = "stale", nextStep = StepCode.TRANSACTION_CARD
+        ))
+        assertNull(chatCtxRepo.getUser(CHAT_ID)?.prevStep)
+        assertEquals(StepCode.SEARCH_RESULTS.name, chatCtxRepo.getUser(CHAT_ID)?.stepCode)
+
+        assertTrue(chatCtxRepo.advanceCallbackStep(
+            chatId = CHAT_ID, currentStep = StepCode.SEARCH_RESULTS, token = "current", nextStep = StepCode.TRANSACTION_CARD
+        ))
+        assertEquals(StepCode.SEARCH_RESULTS.name, chatCtxRepo.getUser(CHAT_ID)?.prevStep)
+        assertTrue(chatCtxRepo.advanceCallbackStep(
+            chatId = CHAT_ID, currentStep = StepCode.TRANSACTION_CARD, token = "current", nextStep = StepCode.SEARCH_RESULTS
+        ))
+        assertNull(chatCtxRepo.getUser(CHAT_ID)?.prevStep)
+    }
+
+    @Test
     fun `getUser should return user`() {
         chatCtxRepo.createUser(CHAT_ID)
 

@@ -16,14 +16,20 @@ import org.telegram.telegrambots.meta.api.objects.message.Message
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.MessageModelDto
+import ru.telegram.bot.adapter.dto.enums.SearchPageAction
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.event.TgInlineMessageSentEvent
 import ru.telegram.bot.adapter.event.TgStepMessageEvent
 import ru.telegram.bot.adapter.formTransactionItem
+import ru.telegram.bot.adapter.formTransactionRs
 import ru.telegram.bot.adapter.strategy.MessageContext
 import ru.telegram.bot.adapter.strategy.StepContext
 import ru.telegram.bot.adapter.strategy.dto.DataModel
+import ru.telegram.bot.adapter.strategy.dto.SearchResultCardDto
+import ru.telegram.bot.adapter.strategy.message.transaction.CreateTransactionMessage
+import ru.telegram.bot.adapter.strategy.message.transaction.TransactionCardMessage
 import ru.telegram.bot.adapter.strategy.message.transaction.TransactionCreatedMessage
+import ru.telegram.bot.adapter.utils.SearchPageCallbackCodec
 import org.telegram.telegrambots.meta.generics.TelegramClient
 
 @ExtendWith(MockitoExtension::class)
@@ -33,6 +39,7 @@ class MessageServiceCardTest {
     @Mock lateinit var applicationEventPublisher: ApplicationEventPublisher
     @Mock lateinit var stepContext: StepContext
     @Mock lateinit var writer: MessageWriter
+    @Mock lateinit var creation: CreateTransactionMessage
     @InjectMocks lateinit var service: MessageService
 
     @Test
@@ -63,6 +70,22 @@ class MessageServiceCardTest {
             verify(applicationEventPublisher).publishEvent(any<TgInlineMessageSentEvent>())
             verify(applicationEventPublisher).publishEvent(any<TgStepMessageEvent>())
         }
+    }
+
+    @Test
+    fun `search card preserves the page and version in both actions and the back button`() {
+        val record = formTransactionRs()
+        val data = SearchResultCardDto(transaction = record, page = 2, from = StepCode.SEARCH_RESULTS.name)
+        val message = TransactionCardMessage(writer, creation)
+        val buttons = message.inlineButtons(CHAT_ID, data)
+        val callbacks = buttons.map { SearchPageCallbackCodec.parse(it.callbackData) }
+
+        assertAll(
+            { assertEquals(listOf("К результатам", "Редактировать", "Удалить"), buttons.map { it.text }) },
+            { assertEquals(listOf(SearchPageAction.RETURN, SearchPageAction.EDIT, SearchPageAction.DELETE), callbacks.map { it?.action }) },
+            { assertEquals(listOf(null, record.displayId, record.displayId), callbacks.map { it?.displayId }) },
+            { assertTrue(callbacks.all { it?.page == data.page && it.version == data.version }) }
+        )
     }
 
     @Test

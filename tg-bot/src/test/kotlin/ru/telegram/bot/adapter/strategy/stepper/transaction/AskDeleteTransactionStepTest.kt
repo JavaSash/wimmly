@@ -9,6 +9,7 @@ import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.formChatContext
 import ru.telegram.bot.adapter.repository.ChatContextRepository
+import ru.telegram.bot.adapter.service.DeleteTransactionContextService
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.verify
@@ -18,13 +19,16 @@ class AskDeleteTransactionStepTest {
     @Mock
     lateinit var chatContextRepository: ChatContextRepository
 
+    @Mock
+    lateinit var deleteContext: DeleteTransactionContextService
+
     private lateinit var askDeleteTransactionStep: AskDeleteTransactionStep
 
     private val chatId = CHAT_ID
 
     @BeforeEach
     fun setup() {
-        askDeleteTransactionStep = AskDeleteTransactionStep(chatContextRepository)
+        askDeleteTransactionStep = AskDeleteTransactionStep(chatContextRepository, deleteContext)
     }
 
     @Test
@@ -41,15 +45,16 @@ class AskDeleteTransactionStepTest {
     }
 
     @Test
-    fun `getNextStep should open MENU when user declines deletion`() {
+    fun `getNextStep should return to the card when user declines deletion`() {
         val user = formChatContext(flowContext = StepCode.DELETE_TRANSACTION.name, accept = false)
         whenever(chatContextRepository.getUser(chatId)).thenReturn(user)
+        whenever(deleteContext.finish(chatId, confirmed = false)).thenReturn(1L)
 
         val result = askDeleteTransactionStep.getNextStep(chatId)
 
         assertAll(
             { verify(chatContextRepository).getUser(chatId) },
-            { assertEquals(StepCode.MENU, result) }
+            { assertEquals(StepCode.TRANSACTION_CARD, result) }
         )
     }
 

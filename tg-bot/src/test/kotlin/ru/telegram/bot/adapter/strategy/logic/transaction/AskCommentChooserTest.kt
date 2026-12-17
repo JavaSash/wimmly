@@ -7,8 +7,7 @@ import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
-import org.mockito.kotlin.any
-import org.mockito.kotlin.never
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.verify
 import ru.telegram.bot.adapter.TestConstants.Chat.CHAT_ID
 import ru.telegram.bot.adapter.dto.enums.ExecuteStatus
@@ -64,7 +63,7 @@ class AskCommentChooserTest {
 
         assertAll(
             { assertEquals(ExecuteStatus.NOTHING, result) },
-            { verify(chatContextRepository, never()).updateAccept(any(), any()) },
+            { verifyNoInteractions(chatContextRepository) },
         )
     }
 }

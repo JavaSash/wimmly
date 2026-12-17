@@ -18,9 +18,8 @@ import ru.telegram.bot.adapter.dto.MarkupDataDto
 import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.strategy.dto.EnterSearchPeriodDto
 import ru.telegram.bot.adapter.strategy.dto.SearchTransactionsDto
-import ru.telegram.bot.adapter.strategy.dto.ShowTransactionsDto
+import ru.telegram.bot.adapter.strategy.dto.SearchResultsDto
 import ru.telegram.bot.adapter.strategy.message.transaction.ManageTransactionsMessage
-import ru.telegram.bot.adapter.strategy.message.transaction.ShowTransactionsMessage
 import java.io.StringWriter
 
 @ExtendWith(MockitoExtension::class)
@@ -120,13 +119,13 @@ class MessageWriterTest {
         val writer = MessageWriter(FreemarkerConfig().freeMarkerConfigurer().apply { afterPropertiesSet() })
         val start = writer.process(StepCode.ENTER_SEARCH_PERIOD, EnterSearchPeriodDto(awaitingEndDate = false))
         val end = writer.process(StepCode.ENTER_SEARCH_PERIOD, EnterSearchPeriodDto(awaitingEndDate = true))
-        val emptyResult = ShowTransactionsMessage(writer).message(ShowTransactionsDto(emptyList()))
+        val emptyResult = writer.process(StepCode.SEARCH_RESULTS, SearchResultsDto(emptyList(), 0, false))
         val help = writer.process(StepCode.HELP)
 
         assertAll(
             { assertTrue(start.contains("обе даты одним сообщением")) },
             { assertTrue(end.contains("повторите её вместе с конечной")) },
-            { assertTrue(emptyResult.contains("Транзакций не найдено")) },
+            { assertTrue(emptyResult.contains("Транзакции не найдены")) },
             { assertTrue(help.contains("Обе даты включаются целиком по UTC")) },
             { assertTrue(help.contains("до 7 записей")) }
         )

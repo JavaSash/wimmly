@@ -21,7 +21,7 @@ import ru.telegram.bot.adapter.dto.enums.StepCode
 import ru.telegram.bot.adapter.exceptions.ValidationException
 import ru.telegram.bot.adapter.formTransactionRs
 import ru.telegram.bot.adapter.repository.ChatContextRepository
-import ru.telegram.bot.adapter.repository.SearchContextRepository
+import ru.telegram.bot.adapter.service.DeleteTransactionContextService
 import ru.telegram.bot.adapter.service.EditTransactionDraftService
 import ru.telegram.bot.adapter.service.ErrorService
 import ru.telegram.bot.adapter.service.TransactionService
@@ -30,7 +30,7 @@ import ru.telegram.bot.adapter.service.getInlineKeyboardMarkup
 @ExtendWith(MockitoExtension::class)
 class TransactionCardChooserTest {
     @Mock lateinit var contextRepository: ChatContextRepository
-    @Mock lateinit var searchRepository: SearchContextRepository
+    @Mock lateinit var deleteContext: DeleteTransactionContextService
     @Mock lateinit var transactionService: TransactionService
     @Mock lateinit var editDraftService: EditTransactionDraftService
     @Mock lateinit var errorService: ErrorService
@@ -47,7 +47,7 @@ class TransactionCardChooserTest {
         assertAll(
             { assertEquals(ExecuteStatus.FINAL, result) },
             { verify(editDraftService).initialize(CHAT_ID, transaction) },
-            { verifyNoInteractions(searchRepository, errorService) }
+            { verifyNoInteractions(deleteContext, errorService) }
         )
     }
 
@@ -57,11 +57,10 @@ class TransactionCardChooserTest {
         whenever(contextRepository.claimIdleDialog(CHAT_ID)).thenReturn(true)
         whenever(transactionService.getUserTransactionByDisplayId(CHAT_ID, transaction.displayId)).thenReturn(transaction)
 
+        whenever(deleteContext.initialize(CHAT_ID, transaction.displayId)).thenReturn(true)
         assertEquals(ExecuteStatus.FINAL, chooser.execute(CHAT_ID, callback("card:DELETE:${transaction.displayId}")))
         assertAll(
-            { verify(searchRepository).updateTrxId(CHAT_ID, transaction.displayId) },
-            { verify(contextRepository).updateFlowContext(CHAT_ID, StepCode.DELETE_TRANSACTION.name) },
-            { verify(contextRepository).updateAccept(CHAT_ID, false) },
+            { verify(deleteContext).initialize(CHAT_ID, transaction.displayId) },
             { verify(transactionService, never()).removeTransaction(any(), any()) },
             { verifyNoInteractions(editDraftService, errorService) }
         )
@@ -71,8 +70,8 @@ class TransactionCardChooserTest {
     fun `busy dialog rejects old card without replacing its context`() {
         assertEquals(ExecuteStatus.NOTHING, chooser.execute(CHAT_ID, callback("card:EDIT:1")))
         assertAll(
-            { verifyNoInteractions(transactionService, editDraftService, searchRepository, errorService) },
-            { verify(contextRepository, never()).updateFlowContext(any(), any()) }
+            { verifyNoInteractions(transactionService, editDraftService, deleteContext, errorService) },
+            { verify(contextRepository, never()).updateFlowContext(any(), anyOrNull(), anyOrNull(), anyOrNull()) }
         )
     }
 
@@ -112,21 +111,21 @@ class TransactionCardChooserTest {
     @ValueSource(strings = ["card:EDIT:0", "card:DELETE:-1", "card:EDIT:abc", "card:UNKNOWN:1", "card:EDIT:1:extra", "card:EDIT:9223372036854775808"])
     fun `malformed callback cannot start an operation`(data: String) {
         assertEquals(ExecuteStatus.NOTHING, chooser.execute(CHAT_ID, callback(data)))
-        verifyNoInteractions(contextRepository, transactionService, editDraftService, searchRepository, errorService)
+        verifyNoInteractions(contextRepository, transactionService, editDraftService, deleteContext, errorService)
     }
 
     @Test
     fun `tampered record number cannot select another transaction`() {
         val callback = callback("card:EDIT:1").apply { data = "card:EDIT:2" }
         assertEquals(ExecuteStatus.NOTHING, chooser.execute(CHAT_ID, callback))
-        verifyNoInteractions(contextRepository, transactionService, editDraftService, searchRepository, errorService)
+        verifyNoInteractions(contextRepository, transactionService, editDraftService, deleteContext, errorService)
     }
 
     @Test
     fun `callback from another chat cannot select its matching number`() {
         val callback = callback("card:EDIT:1").apply { message = (message as Message).apply { chat = Chat(CHAT_ID + 1, "private") } }
         assertEquals(ExecuteStatus.NOTHING, chooser.execute(CHAT_ID, callback))
-        verifyNoInteractions(contextRepository, transactionService, editDraftService, searchRepository, errorService)
+        verifyNoInteractions(contextRepository, transactionService, editDraftService, deleteContext, errorService)
     }
 
     @Test
@@ -136,7 +135,7 @@ class TransactionCardChooserTest {
         assertEquals(ExecuteStatus.FINAL, chooser.execute(CHAT_ID, callback("card:EDIT:1")))
         assertAll(
             { verify(errorService).logError(eq(CHAT_ID), any<ValidationException>(), eq("1"), eq(StepCode.MENU)) },
-            { verifyNoInteractions(editDraftService, searchRepository) },
+            { verifyNoInteractions(editDraftService, deleteContext) },
             { verify(transactionService, never()).addTransaction(any()) }
         )
     }
@@ -151,7 +150,7 @@ class TransactionCardChooserTest {
 
         assertAll(
             { verify(errorService).logError(eq(CHAT_ID), any<ValidationException>(), eq("1"), eq(StepCode.MENU)) },
-            { verifyNoInteractions(editDraftService, searchRepository) }
+            { verifyNoInteractions(editDraftService, deleteContext) }
         )
     }
 
@@ -164,7 +163,7 @@ class TransactionCardChooserTest {
 
         assertAll(
             { verify(errorService).logError(eq(CHAT_ID), any<ValidationException>(), eq("1"), eq(StepCode.MENU)) },
-            { verifyNoInteractions(editDraftService, searchRepository) },
+            { verifyNoInteractions(editDraftService, deleteContext) },
             { verify(transactionService, never()).removeTransaction(any(), any()) }
         )
     }
