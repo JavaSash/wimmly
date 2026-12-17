@@ -22,9 +22,6 @@ class TransactionService(
     fun getTransactionPage(filters: TransactionSearchRq, pageable: Pageable) =
         txClient.getTransactionPage(filters, pageable)
 
-    fun getTransactionsWithFilters(rq: TransactionSearchRq): List<TransactionRs> =
-        txClient.getTransactionsWithFilters(rq)
-
     fun getUserTransactionByDisplayId(chatId: Long, displayId: Long): TransactionRs? =
         findByDisplayId(chatId, displayId).firstOrNull { it.userId == chatId.toString() && it.displayId == displayId }
 

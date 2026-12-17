@@ -12,6 +12,7 @@ class TransactionRemovedStep(private val contextRepository: ChatContextRepositor
         val context = contextRepository.getUser(chatId) ?: return null
         if (context.prevStep != StepCode.SEARCH_RESULTS.name) return StepCode.MENU
         val screen = ExpectedScreen(StepCode.TRANSACTION_REMOVED, context.text ?: return null)
+        // todo степ класс не должен менять prev_step, должен только выдавать следующий или предыдущи шаг (при необходимости флоу)
         return if (contextRepository.updatePrevStep(chatId = chatId, prevStep = null, expectedScreen = screen)) {
             StepCode.SEARCH_RESULTS
         } else null
