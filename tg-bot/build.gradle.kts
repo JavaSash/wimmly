@@ -18,7 +18,7 @@ plugins {
 }
 
 group = "ru.telegram.bot.adapter"
-version = "0.1.0-beta"
+version = "0.2.0"
 
 java {
     toolchain {
